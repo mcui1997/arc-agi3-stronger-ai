@@ -1,0 +1,408 @@
+%=====================================================================
+%  Toward a Measurable Definition of "Stronger" AI for Cybersecurity
+%  Group 1 - JHU EN.695.753 Quantum AI (Fall 2026)
+%  Structured to match the group's prior IEEE paper house style.
+%
+%  HOW TO USE: red [TODO: ...] markers show what still needs writing.
+%  Search the file for "TODO" to find every open spot. The intro and the
+%  framework/definitions are drafted; the results and the deeper arguments
+%  are left as TODOs so they can be written to full quality.
+%
+%  This file compiles on its own (no external image). When the results
+%  figure is ready, add it where the Results TODO indicates.
+%=====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\todo}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
+
+\begin{document}
+
+\title{Toward a Measurable Definition of ``Stronger'' AI for Cybersecurity:\\
+An Interactive Reasoning Test on ARC-AGI-3}
+
+\author{\IEEEauthorblockN{Michael Cui, Molly Pate, Lanier Watkins}
+\IEEEauthorblockA{Department of Computer Science, Johns Hopkins University, Baltimore, USA}}
+
+\maketitle
+
+%---------------------------------------------------------------------
+\begin{abstract}
+Conventional artificial intelligence excels at narrow, static tasks but
+degrades sharply when confronted with novel situations that demand reasoning
+on the fly. This brittleness is central to cybersecurity, where adaptive
+adversaries continually create conditions a defender has never seen. In this
+paper we propose a rigorous, operational definition of ``Stronger'' AI that
+sits between conventional weak AI and general (strong) AI, grounded in five
+measurable dimensions: generalization, adaptation, autonomy, transfer, and
+robustness. We argue that the interactive reasoning benchmark ARC-AGI-3 is an
+appropriate instrument for measuring these dimensions, and we design a test
+harness that scores an agent by its action efficiency relative to a human
+baseline. We compare a reactive baseline agent against a search-assisted agent
+through the same harness, and we identify where quantum computation could
+contribute to this progression, specifically as a hypothesis-search mechanism.
+\todo{Finalize the abstract once results are in: state the headline finding
+(the test discriminates Weak from Stronger) and one quantitative result.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+Stronger AI, Interactive Reasoning, ARC-AGI-3, Action Efficiency,
+Quantum Machine Learning, Cybersecurity, Agent Evaluation
+\end{IEEEkeywords}
+
+%---------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+Modern AI systems achieve superhuman scores on many static benchmarks yet
+remain brittle: performance collapses when a task departs from the training
+distribution \cite{sommerpaxson, biggio}. In cybersecurity this brittleness is
+the central risk, because an adaptive adversary's purpose is to manufacture
+novel, out-of-distribution conditions. The research question motivating this
+work is whether quantum computing can help produce a ``Stronger'' class of AI
+that is measurably more capable than today's narrow systems on exactly these
+adaptive tasks.
+
+A long line of work has sought to characterize machine intelligence, from the
+imitation game \cite{turing} to recent capability ontologies that separate
+performance, generality, and autonomy \cite{levelsagi}. Yet there is still no
+agreed, measurable definition of the intermediate capability that a practical
+cybersecurity system would need: more adaptive than a narrow classifier, but
+far short of general intelligence. We call this band ``Stronger'' AI.
+
+This paper takes the top-down half of the research question. Rather than
+building a quantum prototype, we formalize what ``Stronger'' should mean,
+justify an existing interactive benchmark as a fair test of it, design an
+evaluation harness and metric suite that map onto the definition, and outline
+the experiment that validates whether the harness separates a weak agent from
+a stronger one.
+
+Our contributions are summarized below:
+\begin{itemize}
+\item \textbf{A Measurable Definition of Stronger AI.} We define Stronger AI
+as a band between weak and strong AI, expressed over five dimensions, and we
+tie each dimension to an observable behavior with a threshold rather than an
+arbitrary weighted score.
+\item \textbf{ARC-AGI-3 as a Test Instrument.} We justify ARC-AGI-3
+\cite{arcagi3} as an appropriate test of fluid, adaptive reasoning, and map its
+mechanics and action-efficiency scoring onto the five dimensions and onto
+cybersecurity tasks.
+\item \textbf{An Evaluation Harness and Metric Suite.} We design a harness and
+a set of efficiency metrics that separate raw task success from learning
+efficiency, and we leave a clean seam for a quantum hypothesis search, which we
+frame as future work.
+\end{itemize}
+
+%---------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+\textbf{Weak, Strong, and the Space Between.} \todo{Full subsection. Summarize
+cutting-edge definitions of weak vs strong AI, beginning from the imitation
+game \cite{turing}. Use the DeepMind ``Levels of AGI'' framework
+\cite{levelsagi} to explain how performance, generality, and autonomy are
+separated, and contrast a narrow superhuman system such as AlphaZero
+\cite{silver} with general systems. Position ``Stronger'' as an intermediate
+band and state precisely how our definition differs.}
+
+\textbf{Interactive Reasoning Benchmarks.} Unlike static corpora, ARC-AGI-3
+\cite{arcagi3} measures fluid intelligence: an agent is placed in a novel,
+turn-based environment with no instructions and must explore, infer the goal,
+model the dynamics, and plan. It descends from the Abstraction and Reasoning
+Corpus and its measure-of-intelligence framing \cite{chollet}. Harness-free
+frontier models score below one percent while humans solve the benchmark
+reliably \cite{arcagi3}, which makes the weak/strong gap sharply visible.
+\todo{Expand: contrast with static benchmarks that frontier models saturate,
+and explain why saturation hides the capability we care about.}
+
+\textbf{Machine Learning for Cyber Defense.} \todo{Full subsection. Review ML
+and deep learning for intrusion and malware detection and their known
+brittleness to distribution shift and adversarial manipulation
+\cite{sommerpaxson, biggio, apruzzese}. Motivate why adaptive reasoning, not
+raw classification accuracy, is the property that matters for an evolving
+threat landscape.}
+
+\textbf{Quantum Machine Learning.} Quantum feature maps embed data into a
+high-dimensional Hilbert space where classes may become easier to separate
+\cite{havlicek, schuld, lloyd}, and several results argue for a potential or
+provable advantage in specific settings \cite{huang, liu}. However, there is
+strong evidence that such advantages can concentrate away on real data, so that
+a well-tuned quantum kernel approaches a classical one \cite{thanasilp,
+concentration}. \todo{Add the cybersecurity-specific QML line: surveys and
+systems for quantum intrusion detection \cite{qmlsurvey, quantumnetsec, qmlids},
+and frame all of this as motivation to measure rather than assume an advantage.
+Mention the NISQ context \cite{preskill, cerezo}.}
+
+%---------------------------------------------------------------------
+\section{A Measurable Definition of Stronger AI}
+\label{sec:definition}
+We define Stronger AI as a system that demonstrates measurable improvement,
+beyond conventional task-specific performance, across five dimensions. We
+write the composite as
+\begin{equation}
+\mathrm{SAI} = f(G, A_d, A_u, T, R),
+\label{eq:sai}
+\end{equation}
+where $G$ is generalization, $A_d$ adaptation, $A_u$ autonomy, $T$ transfer,
+and $R$ robustness. Following the project guidance, we do not assign arbitrary
+weights to manufacture a score; instead each dimension is tied to an observable
+behavior in ARC-AGI-3 and qualified against a threshold. Table~\ref{tab:axes}
+gives the mapping we develop in this section.
+
+\begin{table*}[t]
+\caption{The five dimensions of Stronger AI, each tied to an observable
+ARC-AGI-3 behavior and a candidate metric.}
+\label{tab:axes}
+\centering
+\begin{tabular}{@{}p{2.3cm}p{6.1cm}p{6.1cm}@{}}
+\toprule
+\textbf{Dimension} & \textbf{Observable behavior in ARC-AGI-3} & \textbf{Candidate metric / threshold} \\
+\midrule
+Generalization ($G$) & Solves later levels that compose mechanics not seen in the tutorial level & Fraction of target levels completed; pass $\geq 0.5$ \\
+Adaptation ($A_d$) & Recovers after a death or a failed strategy by revising behavior & Share of setbacks followed by renewed progress; pass $\geq 0.5$ \\
+Autonomy ($A_u$) & Selects actions, and the hypotheses behind them, with no instructions & Normalized entropy of action choice; pass $\geq 0.5$ \\
+Transfer ($T$) & Reuses a rule learned on one level to speed up another & Reduction in actions-per-level, early vs late; pass $\geq 0.5$ \\
+Robustness ($R$) & Maintains performance under hazards, walls, and noisy frames & $1-\text{deaths}/\text{actions}$; pass $\geq 0.5$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Generalization.} A system generalizes if it makes progress on levels
+beyond the tutorial, which compose mechanics never shown during early play. We
+measure it as the fraction of target levels completed, $G = \ell_{\text{final}} /
+\ell_{\text{target}}$. A system that clears at least half of the available levels
+($G \geq 0.5$) is credited on this axis, since passing the midpoint requires
+solving stages whose rules were not demonstrated in the tutorial.
+
+\textbf{Adaptation.} A system adapts if it revises its strategy after a setback
+rather than repeating what failed. We identify setbacks as transitions into the
+$\mathtt{GAME\_OVER}$ state and measure the share of setbacks that are followed by
+renewed level progress. A run that recovers from at least half of its setbacks
+($A_d \geq 0.5$) is credited; a run with no setbacks that still progresses is
+treated as not having needed to adapt.
+
+\textbf{Autonomy.} A system is autonomous if it directs its own strategy with no
+instructions, deploying a range of actions rather than repeating one. We measure
+the normalized Shannon entropy of the agent's action selection (excluding the
+forced $\mathtt{RESET}$). Entropy at or above half of its maximum ($A_u \geq 0.5$)
+indicates a varied, self-chosen policy rather than a degenerate one.
+
+\textbf{Transfer.} A system transfers knowledge if a rule learned on one level
+makes a later level cheaper to solve. We compare actions-per-level in the earlier
+and later halves of the solved levels and credit a relative reduction of at least
+one half ($T \geq 0.5$). Transfer requires at least two solved levels to be
+observable, so it is zero by construction below that.
+
+\textbf{Robustness.} A system is robust if it maintains useful behavior under the
+game's hazards and noisy frames. We measure $R = 1 - \text{deaths}/\text{actions}$,
+the share of actions that do not end in failure, and credit $R \geq 0.5$.
+
+\textbf{Classification.} Each axis is a pass/fail at its threshold. We count the
+passing axes: zero or one is Weak, two or three is Stronger, and four or five is
+Strong. Reporting the five axes separately, rather than a single raw benchmark
+score, is deliberate: a high score driven by one dimension (for example a lucky
+solve rate with no adaptation) would otherwise masquerade as general capability,
+which is exactly the confusion the definition is meant to prevent. The thresholds
+above are initial values to be calibrated against the baseline and multi-seed
+runs.
+
+%---------------------------------------------------------------------
+\section{ARC-AGI-3 as the Test}
+\label{sec:arc}
+\textbf{Environment and Interface.} Each environment is a series of levels
+presented as frames: a $64\times64$ grid where each cell is one of 16 colors
+\cite{arcagi3}. The world is turn-based and changes only in response to an
+action, so the benchmark rewards reasoning over reflexes. The action set is
+small: directional moves, a few game-specific triggers, a coordinate-selection
+action, and an undo. Reasoning steps, retries, and tool calls do not count as
+actions; only state-changing moves do.
+
+\textbf{Scoring: Relative Human Action Efficiency.} A level is scored by action
+efficiency against a human baseline,
+\begin{equation}
+S_\ell = \min\!\left(1.15,\ \left(\frac{h_\ell}{a_\ell}\right)^{2}\right),
+\label{eq:rhae}
+\end{equation}
+where $h_\ell$ is the human action count and $a_\ell$ the agent's on level
+$\ell$. Levels are combined with linear weights $w_\ell=\ell$ and a completion
+cap,
+\begin{equation}
+E = \min\!\left(\frac{\sum_{\ell \le k} w_\ell}{\sum_{\ell \le n} w_\ell},\
+\frac{\sum_\ell w_\ell S_\ell}{\sum_\ell w_\ell}\right),
+\label{eq:env}
+\end{equation}
+for $k$ levels solved out of $n$. Runs are cut off at five times the human
+action count per level.
+
+\textbf{Why ARC-AGI-3 is a Fair Test.} \todo{Core argument, write to full
+quality. Map each of the five dimensions onto a specific ARC-AGI-3 property
+(novelty = generalization, shifting mechanics = adaptation, no instructions =
+autonomy, composed levels = transfer, hazards and noisy frames = robustness),
+and justify each mapping.}
+
+\textbf{Cybersecurity Relevance.} \todo{Bridge back to the research question.
+Argue that adaptive-adversary detection, autonomous cyber defense, and
+novel-attack response are the operational analogues of the fluid reasoning
+ARC-AGI-3 measures, so a Stronger-AI score predicts cyber-defense value. Tie to
+the problem set (intrusion detection, malware, threat hunting).}
+
+%---------------------------------------------------------------------
+\section{Methodology}
+\label{sec:method}
+\textbf{Hypothesis Representation.} Each turn the agent externalizes a bounded
+set of testable hypotheses. A single hypothesis is the tuple
+\begin{equation}
+H_i = (W_i,\ G_i,\ P_i,\ C_i),
+\label{eq:hyp}
+\end{equation}
+where $W_i$ is the proposed world model, $G_i$ the proposed goal, $P_i(a)$ the
+predicted outcome of each available action, and $C_i$ a confidence. This
+bounded set is the interface a search module consumes to choose the most
+informative next action, and it is the designed hand-off to a quantum-search
+extension.
+
+\textbf{Agent Design.} We evaluate two agents that are identical except at one
+decision point, the action-selection seam. The baseline selects an action
+reactively, with no planning, standing in for a language model acting turn by
+turn. The search-assisted agent evaluates the hypothesis set and searches over
+actions before committing. \todo{Specify both agents precisely: the baseline's
+policy, the search objective (expected information gain over the hypothesis
+set), and the exact seam where a quantum search would replace the classical
+one. Add a class diagram and a choose\_action pseudocode listing to satisfy the
+Analysis and Design Document requirements (sections B, C, D).}
+
+\textbf{Metrics.} Beyond the benchmark score \eqref{eq:rhae}, we track
+efficiency metrics that separate raw success from learning efficiency:
+\begin{align}
+\text{Action Efficiency} &= A_{\text{human}} / A_{\text{agent}},\\
+\text{Hypothesis Efficiency} &= (\text{hypotheses eliminated}) / (\text{actions}),\\
+\text{Information Efficiency} &= (\text{uncertainty reduction}) / (\text{actions}).
+\end{align}
+These efficiency metrics feed the axes of Section~\ref{sec:definition}: action
+efficiency evidences generalization and transfer (fewer actions per solved level
+as play progresses), hypothesis efficiency evidences autonomy and adaptation (how
+sharply the agent discriminates among its own hypotheses), and information
+efficiency evidences adaptation and robustness (uncertainty reduced per action
+under noise). All three are computed from the per-action run log the harness
+records.
+
+%---------------------------------------------------------------------
+\section{Experimental Setup}
+\label{sec:setup}
+\todo{Write the full setup once decided. Specify: which ARC-AGI-3 environments
+(public games, e.g. ls20) and how many; number of episodes and seeds; the LLM
+used for the baseline and its settings; the action budget; and exactly how
+human baselines and RHAE are obtained. State what hardware or simulator is used
+and note that the official \texttt{arc-agi} toolkit (API key required) is the
+target environment.}
+
+%---------------------------------------------------------------------
+\section{Experiments and Results}
+\label{sec:results}
+\todo{This section is not yet to standard and must be built from real runs, not
+the preliminary offline prototype. At minimum include: (1) a main results table
+reporting RHAE and the efficiency metrics for the baseline and the
+search-assisted agent across the chosen environments, with mean and variance
+over seeds; (2) a per-dimension breakdown showing how each agent scores on
+$G, A_d, A_u, T, R$; (3) at least one figure (e.g. score vs. actions, or a
+per-level efficiency curve) at publication quality; and (4) a short analysis
+subsection interpreting where and why the agents differ. Do not present
+illustrative toy numbers as results.}
+
+%---------------------------------------------------------------------
+\section{GenAI Code Comparison}
+\label{sec:genai}
+\todo{Required by the course GenAI policy. Have a generative model independently
+write its own version of the harness/agent, test both, and compare: which
+implementation follows best practices, which is more secure, and the lessons
+learned. Attribute the generated code clearly.}
+
+%---------------------------------------------------------------------
+\section{Discussion and Limitations}
+\label{sec:discussion}
+\todo{Write once results exist. Be explicit that the study validates the test
+instrument, and state clearly whether any observed gap reflects real capability
+or the design of the stand-in agents. Add the honest quantum caveat: cite the
+evidence that quantum kernel advantages can concentrate away on real data
+\cite{thanasilp, concentration}, and argue that the value of our test is
+precisely that it measures whether a quantum mechanism delivers a real gain
+rather than assuming it.}
+
+%---------------------------------------------------------------------
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+\todo{Write last. Restate the definition, the test, and the main finding in a
+few sentences. Then describe the future work: replace the classical planner at
+the hypothesis-search seam with a quantum hypothesis search (e.g. QUBO/QAOA or
+amplitude amplification over the hypothesis set) and test whether the
+quantum-assisted agent scores higher than the language-model baseline on the
+same test.}
+
+%---------------------------------------------------------------------
+\begin{thebibliography}{00}
+\bibitem{turing} A. M. Turing, ``Computing machinery and intelligence,''
+\emph{Mind}, vol. 59, no. 236, pp. 433--460, 1950.
+\bibitem{chollet} F. Chollet, ``On the measure of intelligence,''
+arXiv:1911.01547, 2019.
+\bibitem{arcagi3} ARC Prize Foundation, ``ARC-AGI-3: A new challenge for
+frontier agentic intelligence,'' Technical Report, 2025.
+\bibitem{levelsagi} M. R. Morris, J. Sohl-Dickstein, N. Fiedel, T. Warkentin,
+A. Dafoe, A. Faust, C. Farabet, and S. Legg, ``Levels of AGI: Operationalizing
+progress on the path to AGI,'' arXiv:2311.02462, 2023.
+\bibitem{silver} D. Silver \emph{et al.}, ``A general reinforcement learning
+algorithm that masters chess, shogi, and Go through self-play,'' \emph{Science},
+vol. 362, no. 6419, pp. 1140--1144, 2018.
+\bibitem{sommerpaxson} R. Sommer and V. Paxson, ``Outside the closed world: On
+using machine learning for network intrusion detection,'' in \emph{IEEE
+Symposium on Security and Privacy}, 2010, pp. 305--316.
+\bibitem{biggio} B. Biggio and F. Roli, ``Wild patterns: Ten years after the
+rise of adversarial machine learning,'' \emph{Pattern Recognition}, vol. 84,
+pp. 317--331, 2018.
+\bibitem{apruzzese} G. Apruzzese \emph{et al.}, ``The role of machine learning
+in cybersecurity,'' \emph{Digital Threats: Research and Practice}, 2023.
+\bibitem{preskill} J. Preskill, ``Quantum computing in the NISQ era and
+beyond,'' \emph{Quantum}, vol. 2, p. 79, 2018.
+\bibitem{cerezo} M. Cerezo \emph{et al.}, ``Variational quantum algorithms,''
+\emph{Nature Reviews Physics}, vol. 3, pp. 625--644, 2021.
+\bibitem{havlicek} V. Havl\'i\v{c}ek \emph{et al.}, ``Supervised learning with
+quantum-enhanced feature spaces,'' \emph{Nature}, vol. 567, pp. 209--212, 2019.
+\bibitem{schuld} M. Schuld and N. Killoran, ``Quantum machine learning in
+feature Hilbert spaces,'' \emph{Physical Review Letters}, vol. 122, no. 4,
+p. 040504, 2019.
+\bibitem{lloyd} S. Lloyd, M. Mohseni, and P. Rebentrost, ``Quantum algorithms
+for supervised and unsupervised machine learning,'' arXiv:1307.0411, 2013.
+\bibitem{huang} H.-Y. Huang \emph{et al.}, ``Power of data in quantum machine
+learning,'' \emph{Nature Communications}, vol. 12, p. 2631, 2021.
+\bibitem{liu} Y. Liu, S. Arunachalam, and K. Temme, ``A rigorous and robust
+quantum speed-up in supervised machine learning,'' \emph{Nature Physics},
+vol. 17, pp. 1013--1017, 2021.
+\bibitem{thanasilp} S. Thanasilp, S. Wang, M. Cerezo, and Z. Holmes,
+``Exponential concentration in quantum kernel methods,'' \emph{Nature
+Communications}, vol. 15, 2024.
+\bibitem{concentration} ``Numerical evidence against advantage with quantum
+fidelity kernels on classical data,'' arXiv:2211.16551, 2022.
+\todo{verify authors}
+\bibitem{quantumnetsec} D. Abreu, D. Moura, C. E. Rothenberg, and A. Abel\'em,
+``QuantumNetSec: Quantum machine learning for network security,''
+\emph{International Journal of Network Management}, vol. 35, 2025.
+\bibitem{qmlsurvey} ``Enhancing network intrusion detection with quantum
+machine learning: A comprehensive survey,'' \emph{Future Internet}, vol. 18,
+no. 5, 2026.
+\bibitem{qmlids} ``Benchmarking quantum machine learning methods for intrusion
+detection on noisy quantum computers,'' \emph{Quantum Machine Intelligence},
+2026.
+\bibitem{vaswani} A. Vaswani \emph{et al.}, ``Attention is all you need,'' in
+\emph{Advances in Neural Information Processing Systems}, 2017.
+\bibitem{adas} ``Autonomous Data Scientist (ADaS): A practical example of the
+future role of AI in cybersecurity.'' \todo{full citation}
+\end{thebibliography}
+\todo{Verify every citation's authors, venue, volume, and year before
+submission, and add any sources used in the sections you write.}
+
+\end{document}

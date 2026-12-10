@@ -1,0 +1,69 @@
+name: Run ARC-AGI-3 Agent
+
+# Run this manually from the Actions tab. It plays a game unattended on GitHub's
+# servers and uploads the results, so you do not need Colab open.
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "Game id to play"
+        default: "ls20"
+      max_actions:
+        description: "Action cap (lower = faster)"
+        default: "40"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Clone ARC's official agents repo and install with uv (fast)
+        run: |
+          git clone --depth 1 https://github.com/arcprize/ARC-AGI-3-Agents.git
+          pip install -q uv
+          cd ARC-AGI-3-Agents
+          uv pip install --system .
+
+      - name: Install our agent into the runner
+        run: |
+          cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
+          python - <<'PY'
+          p = "ARC-AGI-3-Agents/agents/__init__.py"
+          s = open(p).read()
+          if "arc_hypothesis_agent" not in s:
+              s = s.replace(
+                  "AVAILABLE_AGENTS: dict[str, Type[Agent]] = {",
+                  "from .templates.arc_hypothesis_agent import HypothesisAgent\n\n"
+                  "AVAILABLE_AGENTS: dict[str, Type[Agent]] = {", 1)
+              open(p, "w").write(s)
+          print("agent registered")
+          PY
+
+      - name: Play the game
+        env:
+          ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
+          ARC_MAX_ACTIONS: ${{ github.event.inputs.max_actions }}
+          ARC_METRICS_PATH: ${{ github.workspace }}/hypothesis_metrics.json
+        run: |
+          cd ARC-AGI-3-Agents
+          python main.py --agent=hypothesisagent --game=${{ github.event.inputs.game }}
+
+      - name: Compute the five-axis score
+        run: python scoring/run_scoring.py hypothesis_metrics.json || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-results
+          path: |
+            hypothesis_metrics.json
+            ARC-AGI-3-Agents/logs.log
