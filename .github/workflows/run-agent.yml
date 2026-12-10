@@ -1,7 +1,7 @@
-name: Run ARC-AGI-3 Agent
+name: Run ARC-AGI-3 Comparison
 
-# Run this manually from the Actions tab. It plays a game unattended on GitHub's
-# servers and uploads the results, so you do not need Colab open.
+# Runs the weak baseline and our agent on the same game, scores both on the five
+# axes, and uploads the comparison. Trigger it from the Actions tab.
 on:
   workflow_dispatch:
     inputs:
@@ -9,55 +9,65 @@ on:
         description: "Game id to play"
         default: "ls20"
       max_actions:
-        description: "Action cap (lower = faster)"
+        description: "Action cap per agent (lower = faster)"
         default: "40"
 
-jobs:
-  run:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out this repo
-        uses: actions/checkout@v4
+env:
+  ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
+  ARC_BASE_URL: "https://arcprize.org"          # no trailing slash (avoids //api/games 404)
+  ARC_MAX_ACTIONS: ${{ github.event.inputs.max_actions }}
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Clone ARC's official agents repo and install with uv (fast)
+      - name: Clone ARC's agents repo and install with uv (fast)
         run: |
           git clone --depth 1 https://github.com/arcprize/ARC-AGI-3-Agents.git
           pip install -q uv
           cd ARC-AGI-3-Agents
           uv pip install --system .
 
-      - name: Install our agent into the runner
+      - name: Install our agents (slim __init__ skips broken upstream templates)
         run: |
           cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
-          # replace upstream __init__ (which imports every template, some broken)
-          # with a slim one that loads only what our run needs
           cp agents/slim_init.py ARC-AGI-3-Agents/agents/__init__.py
-          echo "agent installed and slim __init__ applied"
+          echo "installed"
 
-      - name: Play the game
+      - name: Play - weak baseline (random)
         env:
-          ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
-          ARC_BASE_URL: "https://arcprize.org"   # no trailing slash (avoids //api/games 404)
-          ARC_MAX_ACTIONS: ${{ github.event.inputs.max_actions }}
-          ARC_METRICS_PATH: ${{ github.workspace }}/hypothesis_metrics.json
+          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_random.json
         run: |
           cd ARC-AGI-3-Agents
-          python main.py --agent=hypothesisagent --game=${{ github.event.inputs.game }}
+          python main.py --agent=randombaseline --game=${{ github.event.inputs.game }} || true
 
-      - name: Compute the five-axis score
-        run: python scoring/run_scoring.py hypothesis_metrics.json || true
+      - name: Play - our HypothesisAgent
+        env:
+          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_hypothesis.json
+        run: |
+          cd ARC-AGI-3-Agents
+          python main.py --agent=hypothesisagent --game=${{ github.event.inputs.game }} || true
+
+      - name: Compare on the five axes
+        run: |
+          python scoring/compare.py \
+            weak=metrics_random.json \
+            stronger=metrics_hypothesis.json
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: run-results
+          name: comparison-results
           path: |
-            hypothesis_metrics.json
+            metrics_random.json
+            metrics_hypothesis.json
+            comparison.json
             ARC-AGI-3-Agents/logs.log

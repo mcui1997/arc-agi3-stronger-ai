@@ -84,16 +84,24 @@ try:
         def is_done(self, frames, latest_frame):
             return latest_frame.state is GameState.WIN
 
+        def decide(self, latest_frame):
+            """The policy seam. Override this to swap in an LLM or quantum search."""
+            return decide_action(latest_frame, self.action_stats)
+
         def choose_action(self, frames, latest_frame):
             sig = grid_signature(latest_frame.frame)
-            # learn whether the previous action actually changed the world
+            # learn whether the previous action actually changed the world,
+            # and backfill that effect onto the previous log entry
             if self._prev_action is not None and self._prev_action is not GameAction.RESET:
                 st = self.action_stats.setdefault(self._prev_action.value, {"tries": 0, "changes": 0})
                 st["tries"] += 1
-                if sig != self._prev_sig:
+                changed = sig != self._prev_sig
+                if changed:
                     st["changes"] += 1
+                if self.metrics_log:
+                    self.metrics_log[-1]["changed"] = bool(changed)
 
-            action, hyps = decide_action(latest_frame, self.action_stats)
+            action, hyps = self.decide(latest_frame)
             self.hypotheses = hyps
 
             if action.is_complex():
@@ -109,7 +117,7 @@ try:
             self.metrics_log.append({
                 "action": action.name, "state": latest_frame.state.name,
                 "levels_completed": getattr(latest_frame, "levels_completed", 0),
-                "viable_hypotheses": len(hyps),
+                "viable_hypotheses": len(hyps), "changed": None,
             })
             # persist our metrics so they survive the subprocess run (best-effort)
             try:
@@ -122,5 +130,16 @@ try:
                 pass
             self._prev_sig, self._prev_action = sig, action
             return action
+
+    class RandomBaseline(HypothesisAgent):
+        """Weak baseline: picks a random available action, but logs identically
+        to HypothesisAgent so the two runs are directly comparable."""
+
+        def decide(self, latest_frame):
+            if latest_frame.state in (GameState.NOT_PLAYED, GameState.GAME_OVER):
+                return GameAction.RESET, []
+            action = random.choice(available_actions(latest_frame))
+            return action, build_hypotheses(latest_frame, self.action_stats)
 except Exception:   # agents repo not importable (e.g. during offline unit tests)
     HypothesisAgent = None
+    RandomBaseline = None

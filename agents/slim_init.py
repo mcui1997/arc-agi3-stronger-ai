@@ -14,7 +14,7 @@ from .agent import Agent, Playback
 from .recorder import Recorder
 from .swarm import Swarm
 from .templates.random_agent import Random
-from .templates.arc_hypothesis_agent import HypothesisAgent
+from .templates.arc_hypothesis_agent import HypothesisAgent, RandomBaseline
 
 load_dotenv()
 
@@ -24,6 +24,9 @@ AVAILABLE_AGENTS: dict[str, Type[Agent]] = {
     if cls.__name__ != "Playback"
 }
 
+# RandomBaseline subclasses HypothesisAgent (not Agent directly), so register it
+AVAILABLE_AGENTS["randombaseline"] = cast(Type[Agent], RandomBaseline)
+
 for rec in Recorder.list():
     AVAILABLE_AGENTS[rec] = Playback
 
@@ -31,6 +34,7 @@ __all__ = [
     "Swarm",
     "Random",
     "HypothesisAgent",
+    "RandomBaseline",
     "Agent",
     "Recorder",
     "Playback",
