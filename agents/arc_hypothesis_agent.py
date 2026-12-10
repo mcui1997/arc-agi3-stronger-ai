@@ -80,6 +80,8 @@ try:
             self.metrics_log = []
             self._prev_sig = None
             self._prev_action = None
+            self._next_xy = None      # a subclass may set click coordinates for ACTION6
+            self._extra_log = {}      # a subclass may add fields to this step's log entry
 
         def is_done(self, frames, latest_frame):
             return latest_frame.state is GameState.WIN
@@ -87,6 +89,10 @@ try:
         def decide(self, latest_frame):
             """The policy seam. Override this to swap in an LLM or quantum search."""
             return decide_action(latest_frame, self.action_stats)
+
+        def extra_metrics(self):
+            """Extra top-level fields for the metrics file (subclasses override)."""
+            return {"agent": type(self).__name__.lower()}
 
         def choose_action(self, frames, latest_frame):
             sig = grid_signature(latest_frame.frame)
@@ -105,9 +111,14 @@ try:
             self.hypotheses = hyps
 
             if action.is_complex():
-                action.set_data({"x": random.randint(0, 63), "y": random.randint(0, 63)})
-                action.reasoning = {"desired_action": action.value,
-                                    "my_reason": "probe a coordinate (information seeking)"}
+                if self._next_xy is not None:
+                    x, y = self._next_xy
+                    reason = "coordinate chosen by the policy"
+                else:
+                    x, y = random.randint(0, 63), random.randint(0, 63)
+                    reason = "probe a coordinate (information seeking)"
+                action.set_data({"x": x, "y": y})
+                action.reasoning = {"desired_action": action.value, "my_reason": reason}
             else:
                 try:
                     action.reasoning = "info-seeking: least-tried, most-effective available action"
@@ -118,14 +129,17 @@ try:
                 "action": action.name, "state": latest_frame.state.name,
                 "levels_completed": getattr(latest_frame, "levels_completed", 0),
                 "viable_hypotheses": len(hyps), "changed": None,
+                **(self._extra_log or {}),
             })
+            self._next_xy, self._extra_log = None, {}
             # persist our metrics so they survive the subprocess run (best-effort)
             try:
                 import json, os
                 path = os.getenv("ARC_METRICS_PATH", "hypothesis_metrics.json")
                 with open(path, "w") as fh:
                     json.dump({"game_id": self.game_id, "log": self.metrics_log,
-                               "last_hypotheses": self.hypotheses}, fh)
+                               "last_hypotheses": self.hypotheses,
+                               **self.extra_metrics()}, fh)
             except Exception:
                 pass
             self._prev_sig, self._prev_action = sig, action

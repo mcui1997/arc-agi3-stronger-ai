@@ -1,0 +1,147 @@
+"""Offline tests for the LLM baseline (no network, no ARC repo needed).
+
+Run: python agents/test_llm_agent.py
+"""
+import os
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(__file__))
+from llm_agent import (LLMClient, build_user_prompt, classify_error, diff_cells,
+                       describe_change, grid_to_text, parse_reply)
+
+AVAIL = ["ACTION1", "ACTION2", "ACTION3", "ACTION4", "ACTION6"]
+
+
+class FakeAPIError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status_code = status
+        self.body = None
+
+
+class FakeClient:
+    """Plays back a script of responses/exceptions, recording which model was asked."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.asked = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.asked.append((kw["model"], "reasoning_effort" in kw))
+        item = self.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        msg = SimpleNamespace(content=item)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+
+def client(script, models=("m1", "m2")):
+    fake = FakeClient(script)
+    return LLMClient(api_key="x", models=list(models), min_interval=0,
+                     client=fake, sleep=lambda s: None), fake
+
+
+def test_grid_text():
+    g = [[0, 15, 3], [10, 1, 2]]
+    t = grid_to_text(g).splitlines()
+    assert t[2] == "00  0f3" and t[3] == "01  a12", t
+    assert t[1].strip() == "012"
+
+
+def test_diff_and_describe():
+    a = [[0, 0], [0, 0]]
+    b = [[0, 1], [0, 0]]
+    d = diff_cells(a, b)
+    assert d == {"changed": 1, "bbox": (0, 1, 0, 1)}
+    assert describe_change(d, "NOT_FINISHED", 0, 0).startswith("1 cells changed")
+    assert describe_change(diff_cells(a, a), "NOT_FINISHED", 0, 0) == "nothing changed"
+    assert describe_change(d, "NOT_FINISHED", 0, 1).startswith("LEVEL COMPLETED")
+    assert describe_change(d, "GAME_OVER", 0, 0) == "GAME_OVER"
+    assert diff_cells(None, a) is None
+
+
+def test_parse_reply():
+    r = parse_reply('```json\n{"action":"ACTION6","x":70,"y":"5",'
+                    '"hypothesis":{"W":"w","G":"g","P":"p","C":2}}\n```', AVAIL)
+    assert r["action"] == "ACTION6" and r["x"] == 63 and r["y"] == 5
+    assert r["hypothesis"]["C"] == 1.0
+    assert parse_reply('{"action": "action 3"}', AVAIL)["action"] == "ACTION3"
+    assert parse_reply('{"action": 2}', AVAIL)["action"] == "ACTION2"
+    assert parse_reply("I will press ACTION4 now.", AVAIL)["action"] == "ACTION4"
+    assert parse_reply('{"action": "ACTION5"}', AVAIL) is None      # not available
+    assert parse_reply("no idea", AVAIL) is None
+    assert parse_reply("", AVAIL) is None
+
+
+def test_prompt_contents():
+    p = build_user_prompt([[1, 2]], "NOT_FINISHED", 1, 7, ["ACTION1"],
+                          [{"action": "ACTION1", "effect": "nothing changed"}],
+                          {"W": "walls", "G": "exit", "P": "", "C": 0.4})
+    assert "1 of 7" in p and "ACTION1 -> nothing changed" in p and "walls" in p
+    assert "00  12" in p
+
+
+def test_classify():
+    assert classify_error(FakeAPIError(429, "quota GenerateRequestsPerDayPerProjectPerModel-FreeTier")) == "daily_quota"
+    assert classify_error(FakeAPIError(429, "GenerateRequestsPerMinutePerProjectPerModel. Please retry in 3s")) == "rate_limit"
+    assert classify_error(FakeAPIError(429, "Quota exceeded ... limit: 0, model: x")) == "skip_model"
+    assert classify_error(FakeAPIError(400, "API key not valid. Please pass a valid API key.")) == "fatal"
+    assert classify_error(FakeAPIError(404, "models/x is not found")) == "skip_model"
+    assert classify_error(FakeAPIError(400, "Unknown name reasoning_effort")) == "bad_param"
+    assert classify_error(FakeAPIError(500, "internal")) == "transient"
+
+
+def test_client_success():
+    c, f = client(['{"action":"ACTION1"}'])
+    assert c.complete("s", "u") == ('{"action":"ACTION1"}', "m1")
+    assert c.calls == 1
+
+
+def test_client_rate_limit_then_ok():
+    c, f = client([FakeAPIError(429, "PerMinute retry in 2s"), "ok"])
+    assert c.complete("s", "u") == ("ok", "m1")
+    assert c.errors["rate_limit"] == 1
+
+
+def test_client_daily_quota_moves_to_next_model():
+    c, f = client([FakeAPIError(429, "PerDay quota"), "ok"])
+    assert c.complete("s", "u") == ("ok", "m2")
+    assert c.complete.__self__.idx == 1
+    assert [m for m, _ in f.asked] == ["m1", "m2"]
+
+
+def test_client_bad_param_drops_reasoning():
+    c, f = client([FakeAPIError(400, "reasoning_effort not supported"), "ok"])
+    assert c.complete("s", "u") == ("ok", "m1")
+    assert f.asked == [("m1", True), ("m1", False)]
+
+
+def test_client_fatal_stops():
+    c, f = client([FakeAPIError(400, "API key not valid")])
+    assert c.complete("s", "u") == (None, None)
+    assert c.exhausted
+    assert c.complete("s", "u") == (None, None)      # no further calls
+    assert len(f.asked) == 1
+
+
+def test_client_transient_gives_up_this_turn_only():
+    c, f = client([FakeAPIError(500, "boom")] * 3 + ["ok"])
+    assert c.complete("s", "u") == (None, None)
+    assert not c.exhausted
+    assert c.complete("s", "u") == ("ok", "m1")
+
+
+def test_client_all_models_exhausted():
+    c, f = client([FakeAPIError(429, "PerDay"), FakeAPIError(404, "not found")])
+    assert c.complete("s", "u") == (None, None)
+    assert c.exhausted
+
+
+if __name__ == "__main__":
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+    for t in tests:
+        t()
+        print("ok", t.__name__)
+    print(f"all {len(tests)} tests passed")

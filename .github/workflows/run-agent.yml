@@ -1,7 +1,10 @@
 name: Run ARC-AGI-3 Comparison
 
-# Runs the weak baseline and our agent on the same game, scores both on the five
-# axes, and uploads the comparison. Trigger it from the Actions tab.
+# Runs three agents on the same game, scores each on the five axes, and uploads
+# the comparison. Trigger it from the Actions tab.
+#   random      - picks random moves (floor)
+#   llm         - Gemini picks every move, no search (the "LLM alone" baseline)
+#   hypothesis  - our rule-based information-seeking agent
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +14,12 @@ on:
       max_actions:
         description: "Action cap per agent (lower = faster)"
         default: "40"
+      llm_models:
+        description: "Gemini models to try, in order (blank = agent default)"
+        default: ""
+      llm_min_interval:
+        description: "Seconds between LLM calls (free tier: keep at 10 or more)"
+        default: "10"
 
 env:
   ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
@@ -20,7 +29,7 @@ env:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -38,15 +47,27 @@ jobs:
       - name: Install our agents (slim __init__ skips broken upstream templates)
         run: |
           cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
+          cp agents/llm_agent.py ARC-AGI-3-Agents/agents/templates/llm_baseline_agent.py
           cp agents/slim_init.py ARC-AGI-3-Agents/agents/__init__.py
           echo "installed"
 
-      - name: Play - weak baseline (random)
+      - name: Play - random baseline
         env:
           ARC_METRICS_PATH: ${{ github.workspace }}/metrics_random.json
         run: |
           cd ARC-AGI-3-Agents
           python main.py --agent=randombaseline --game=${{ github.event.inputs.game }} || true
+
+      - name: Play - LLM baseline (Gemini)
+        env:
+          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_llm.json
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_MODELS: ${{ github.event.inputs.llm_models }}
+          LLM_MIN_INTERVAL: ${{ github.event.inputs.llm_min_interval }}
+        run: |
+          cd ARC-AGI-3-Agents
+          if [ -z "$GEMINI_API_KEY" ]; then echo "::warning::GEMINI_API_KEY secret is not set"; fi
+          python main.py --agent=llmbaseline --game=${{ github.event.inputs.game }} || true
 
       - name: Play - our HypothesisAgent
         env:
@@ -58,8 +79,9 @@ jobs:
       - name: Compare on the five axes
         run: |
           python scoring/compare.py \
-            weak=metrics_random.json \
-            stronger=metrics_hypothesis.json
+            random=metrics_random.json \
+            llm=metrics_llm.json \
+            hypothesis=metrics_hypothesis.json
 
       - name: Upload results
         if: always()
@@ -68,6 +90,7 @@ jobs:
           name: comparison-results
           path: |
             metrics_random.json
+            metrics_llm.json
             metrics_hypothesis.json
             comparison.json
             ARC-AGI-3-Agents/logs.log
