@@ -35,17 +35,10 @@ jobs:
       - name: Install our agent into the runner
         run: |
           cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
-          python - <<'PY'
-          p = "ARC-AGI-3-Agents/agents/__init__.py"
-          s = open(p).read()
-          if "arc_hypothesis_agent" not in s:
-              s = s.replace(
-                  "AVAILABLE_AGENTS: dict[str, Type[Agent]] = {",
-                  "from .templates.arc_hypothesis_agent import HypothesisAgent\n\n"
-                  "AVAILABLE_AGENTS: dict[str, Type[Agent]] = {", 1)
-              open(p, "w").write(s)
-          print("agent registered")
-          PY
+          # replace upstream __init__ (which imports every template, some broken)
+          # with a slim one that loads only what our run needs
+          cp agents/slim_init.py ARC-AGI-3-Agents/agents/__init__.py
+          echo "agent installed and slim __init__ applied"
 
       - name: Play the game
         env:
