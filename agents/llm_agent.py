@@ -260,9 +260,11 @@ class LLMClient:
                 try:
                     resp = self.client.chat.completions.create(**kwargs)
                     text = resp.choices[0].message.content or ""
+                    # routers (e.g. openrouter/free) report the model that really answered
+                    used = getattr(resp, "model", None) or model
                     self.calls += 1
-                    self.models_used[model] += 1
-                    return text, model
+                    self.models_used[used] += 1
+                    return text, used
                 except Exception as e:   # noqa: BLE001 - every API error is sorted below
                     kind = classify_error(e)
                     self.errors[kind] += 1
@@ -380,6 +382,6 @@ try:
                 out["llm"].update(self.llm.stats())
             return out
 
-except ImportError as _e:   # ARC agents repo not importable (offline unit tests)
+except Exception as _e:   # ARC agents repo missing or broken (offline unit tests)
     LLMBaseline = None
     IMPORT_ERROR = _e

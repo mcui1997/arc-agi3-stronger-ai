@@ -5,6 +5,10 @@ AI for cybersecurity, built on the ARC-AGI-3 interactive reasoning benchmark.
 
 Michael Cui, Molly Pate · advisor: Lanier Watkins
 
+**Run it in Colab:** [open the notebook](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
+Add `ARC_API_KEY` and an LLM key (Gemini, Groq, OpenRouter or OpenAI) in Colab Secrets,
+pick the provider in the settings cell, then Runtime → Run all.
+
 ## What's here
 
 | Path | What it is |
@@ -17,7 +21,7 @@ Michael Cui, Molly Pate · advisor: Lanier Watkins
 | `scoring/compare.py` | Compares several runs and writes `comparison.json`. |
 | `scoring/run_scoring.py` | Scores a single run: `python scoring/run_scoring.py metrics.json` |
 | `scoring/test_five_axis.py` | Offline tests for the scoring (incl. a regression on the real zero-progress run). |
-| `notebook/` | The Colab notebook version. |
+| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Colab version of the three way comparison. Installs ARC's toolkit with uv in its own environment (no pip hang, no clash with Colab), lets you pick any OpenAI compatible LLM provider, charts the five axes and shows the LLM's hypotheses. |
 | `paper/main.tex` | The IEEE paper (compiles in Overleaf). |
 | `.github/workflows/run-agent.yml` | Runs random, LLM and HypothesisAgent on the same game, scores all three, uploads the comparison. |
 
