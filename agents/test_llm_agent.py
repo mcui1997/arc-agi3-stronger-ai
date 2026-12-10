@@ -108,8 +108,10 @@ def test_client_rate_limit_then_ok():
 def test_client_daily_quota_moves_to_next_model():
     c, f = client([FakeAPIError(429, "PerDay quota"), "ok"])
     assert c.complete("s", "u") == ("ok", "m2")
-    assert c.complete.__self__.idx == 1
+    assert c.dead == {"m1"}
     assert [m for m, _ in f.asked] == ["m1", "m2"]
+    f.script.append("ok2")
+    assert c.complete("s", "u") == ("ok2", "m2")        # m1 stays dropped
 
 
 def test_client_bad_param_drops_reasoning():
@@ -126,10 +128,17 @@ def test_client_fatal_stops():
     assert len(f.asked) == 1
 
 
-def test_client_transient_gives_up_this_turn_only():
-    c, f = client([FakeAPIError(500, "boom")] * 3 + ["ok"])
+def test_client_busy_model_tries_next_for_this_turn_only():
+    c, f = client([FakeAPIError(503, "high demand")] * 2 + ["ok", "ok again"])
+    assert c.complete("s", "u") == ("ok", "m2")          # m1 busy -> m2 answers
+    assert not c.dead
+    assert c.complete("s", "u") == ("ok again", "m1")    # next turn starts at m1 again
+
+
+def test_client_all_busy_skips_turn_without_dropping():
+    c, f = client([FakeAPIError(503, "high demand")] * 4 + ["ok"])
     assert c.complete("s", "u") == (None, None)
-    assert not c.exhausted
+    assert not c.exhausted and not c.dead
     assert c.complete("s", "u") == ("ok", "m1")
 
 

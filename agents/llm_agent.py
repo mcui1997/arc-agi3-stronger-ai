@@ -30,7 +30,9 @@ import time
 from collections import Counter
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-DEFAULT_MODELS = "gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash"
+# Flash-Lite first: it is the high-volume model, and gemini-3.5-flash's free
+# daily quota (about 20 requests, observed) cannot cover a 40-move game alone.
+DEFAULT_MODELS = "gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash,gemini-3.5-flash"
 HEX = "0123456789abcdef"
 HISTORY_LEN = 12
 
@@ -208,14 +210,14 @@ class LLMClient:
     """Paced, retrying chat client over an OpenAI-compatible endpoint."""
 
     def __init__(self, api_key, base_url=DEFAULT_BASE_URL, models=None,
-                 min_interval=10.0, max_retries=3, client=None,
+                 min_interval=10.0, max_retries=2, client=None,
                  sleep=time.sleep, clock=time.monotonic):
         if client is None:
             from openai import OpenAI
-            client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=90)
+            client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=60)
         self.client = client
         self.models = [m.strip() for m in (models or DEFAULT_MODELS.split(",")) if m.strip()]
-        self.idx = 0
+        self.dead = set()          # models skipped for the rest of the run (quota, missing)
         self.min_interval = min_interval
         self.max_retries = max_retries
         self.sleep, self.clock = sleep, clock
@@ -228,7 +230,7 @@ class LLMClient:
 
     @property
     def exhausted(self):
-        return self.idx >= len(self.models)
+        return all(m in self.dead for m in self.models)
 
     def _pace(self):
         if self._last is not None:
@@ -238,9 +240,15 @@ class LLMClient:
         self._last = self.clock()
 
     def complete(self, system, user):
-        """Return (text, model) or (None, None) if no answer this turn."""
-        while not self.exhausted:
-            model = self.models[self.idx]
+        """Return (text, model) or (None, None) if no model answered this turn.
+
+        Models are tried in list order. A model that runs out of daily quota or
+        does not exist is dropped for the rest of the run. A model that is only
+        busy (rate limited, overloaded, timing out) is skipped for this turn
+        only, and the next model is tried instead."""
+        for model in self.models:
+            if model in self.dead:
+                continue
             attempt = 0
             while attempt < self.max_retries:
                 self._pace()
@@ -258,28 +266,31 @@ class LLMClient:
                 except Exception as e:   # noqa: BLE001 - every API error is sorted below
                     kind = classify_error(e)
                     self.errors[kind] += 1
-                    self.last_error = f"{model}: {type(e).__name__}: {str(e)[:300]}"
+                    # print quota errors in full: they name the exact limit hit
+                    width = 1500 if kind in ("daily_quota", "skip_model", "fatal") else 300
+                    self.last_error = f"{model}: {type(e).__name__}: {str(e)[:width]}"
                     print(f"[llm] {kind}: {self.last_error}", flush=True)
                     if kind == "fatal":
-                        self.idx = len(self.models)          # bad key: stop calling
+                        self.dead.update(self.models)        # bad key: stop calling
                         return None, None
                     if kind == "bad_param" and self.use_reasoning_param:
                         self.use_reasoning_param = False     # retry without it, no penalty
                         continue
                     if kind in ("daily_quota", "skip_model"):
-                        print(f"[llm] moving past {model}", flush=True)
-                        self.idx += 1
+                        print(f"[llm] dropping {model} for the rest of the run", flush=True)
+                        self.dead.add(model)
                         break
                     attempt += 1
                     if attempt < self.max_retries:
                         self.sleep(retry_after_seconds(e, attempt) if kind == "rate_limit" else 5.0)
-            else:
-                return None, None     # retries used up on a live model: skip this turn only
+                    else:
+                        print(f"[llm] {model} busy, trying the next model for this turn", flush=True)
         return None, None
 
     def stats(self):
         return {"calls": self.calls, "errors": dict(self.errors),
                 "models_used": dict(self.models_used),
+                "models_dropped": sorted(self.dead),
                 "models_exhausted": self.exhausted, "last_error": self.last_error}
 
 
