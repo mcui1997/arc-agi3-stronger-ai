@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Scoring sanity check on synthetic play logs.}
+\label{tab:controls}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Synthetic behavior & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdict \\
+\midrule
+Stalling & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & Weak \\
+Wandering & 0.00 & 0.00 & 1.00 & 0.00 & 0.65 & Weak \\
+Narrow progress & 0.75 & 1.00 & 0.00 & 0.20 & 0.00 & Weak \\
+Progressing & 1.00 & 1.00 & 0.94 & 0.36 & 0.96 & Stronger \\
+\bottomrule
+\end{tabular}
+\end{table}
