@@ -5,9 +5,9 @@ AI for cybersecurity, built on the ARC-AGI-3 interactive reasoning benchmark.
 
 Michael Cui, Molly Pate · advisor: Lanier Watkins
 
-- **Final results:** [`results/run-10/summary.md`](results/run-10/summary.md)
-  (tables), [`results/run-10/figures/`](results/run-10/figures) (figures),
-  [`results/run-10/table_agents.tex`](results/run-10/table_agents.tex) (IEEE table).
+- **Final results:** [`results/final/summary.md`](results/final/summary.md)
+  (tables), [`results/final/figures/`](results/final/figures) (figures),
+  [`results/final/table_agents.tex`](results/final/table_agents.tex) (IEEE table).
 - **Colab (final notebook):** [open it](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
   It loads the main experiment from this repo, plays the Claude Sonnet 5.5 runs,
   and builds the final combined tables and figures. Needs `ARC_API_KEY` and
