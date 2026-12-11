@@ -2,13 +2,15 @@
 
 Run: python agents/test_llm_agent.py
 """
+import json
 import os
 import sys
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(__file__))
-from llm_agent import (LLMClient, build_user_prompt, classify_error, diff_cells,
-                       describe_change, grid_to_text, parse_reply)
+from llm_agent import (LLMClient, build_user_prompt, check_predictions, classify_error,
+                       describe_change, describe_verdicts, diff_cells, grid_to_text,
+                       parse_reply)
 
 AVAIL = ["ACTION1", "ACTION2", "ACTION3", "ACTION4", "ACTION6"]
 
@@ -73,6 +75,59 @@ def test_parse_reply():
     assert parse_reply('{"action": "ACTION5"}', AVAIL) is None      # not available
     assert parse_reply("no idea", AVAIL) is None
     assert parse_reply("", AVAIL) is None
+
+
+def test_parse_hypothesis_set():
+    reply = json.dumps({
+        "hypotheses": [
+            {"id": "H1", "W": "arrows move the block", "G": "reach exit", "C": 0.6,
+             "predict": {"changes": True, "where": [40, 30, 10, 20]}},
+            {"id": "h2", "W": "nothing moves", "G": "?", "C": 0.2, "predict": {"changes": "false", "where": [1, 1, 2, 2]}},
+            {"id": "H1", "W": "duplicate id is dropped"},
+            {"id": "H3", "W": "third", "predict": {}},
+            {"id": "H4", "W": "fourth is over the limit"}],
+        "test": "h2", "action": "ACTION1", "x": None, "y": None})
+    r = parse_reply(reply, AVAIL)
+    assert [h["id"] for h in r["hypotheses"]] == ["H1", "H2", "H3"]
+    assert r["hypotheses"][0]["predict"] == {"changes": True, "where": [10, 20, 40, 30]}
+    assert r["hypotheses"][1]["predict"] == {"changes": False, "where": None}
+    assert r["hypotheses"][2]["predict"] == {"changes": None, "where": None}
+    assert r["test"] == "H2" and r["hypothesis"]["W"] == "nothing moves"
+    assert r["hypothesis"]["P"] == "predicts no change"
+    old = parse_reply('{"action":"ACTION2","hypothesis":{"W":"w","G":"g","P":"p","C":0.3}}', AVAIL)
+    assert old["hypotheses"][0]["id"] == "H1" and old["hypothesis"]["P"] == "p"
+
+
+def test_check_predictions():
+    a = [[0] * 10 for _ in range(10)]
+    b = [row[:] for row in a]
+    b[5][5] = 3
+    moved, still = diff_cells(a, b), diff_cells(a, a)
+    hyps = [{"id": "A", "predict": {"changes": True, "where": [4, 4, 6, 6]}},
+            {"id": "B", "predict": {"changes": True, "where": [0, 0, 1, 1]}},
+            {"id": "C", "predict": {"changes": False, "where": None}},
+            {"id": "D", "predict": {"changes": True, "where": None}},
+            {"id": "E", "predict": {"changes": None, "where": None}}]
+    assert check_predictions(hyps, moved) == {"A": True, "B": False, "C": False, "D": True, "E": None}
+    assert check_predictions(hyps, still) == {"A": False, "B": False, "C": True, "D": False, "E": None}
+    assert check_predictions(hyps, None) == {h["id"]: None for h in hyps}
+    text = describe_verdicts(hyps, check_predictions(hyps, moved), moved)
+    assert "A predicts a change in rows 4-6, cols 4-6: CONFIRMED" in text and "B" in text and "REFUTED" in text
+
+
+def test_spending_cap():
+    fake = FakeClient([])
+    def create(**kw):
+        msg = SimpleNamespace(content="ok")
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], model="claude-sonnet-5-5",
+                               usage=SimpleNamespace(prompt_tokens=500_000, completion_tokens=0))
+    fake.chat.completions.create = create
+    c = LLMClient(api_key="x", models=["claude-sonnet-5-5"], min_interval=0, client=fake,
+                  sleep=lambda s: None, max_usd=1.5)
+    assert c.complete("s", "u")[0] == "ok" and not c.exhausted      # $1.00 spent
+    assert c.complete("s", "u")[0] == "ok" and c.exhausted          # $2.00 >= cap
+    assert c.complete("s", "u") == (None, None)
+    assert c.stats()["capped"] and c.stats()["spent_usd"] == 2.0
 
 
 def test_prompt_contents():

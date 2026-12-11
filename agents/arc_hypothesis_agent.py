@@ -9,8 +9,10 @@ most-effective action. This plays any ARC-AGI-3 game with no game-specific
 knowledge, and leaves a clean seam where an LLM or a quantum hypothesis
 search can replace `decide_action`.
 """
+import hashlib
 import os
 import random
+import time
 from arcengine import FrameData, GameAction, GameState
 
 VALUE_TO_ACTION = {a.value: a for a in GameAction}
@@ -138,8 +140,15 @@ try:
                 except Exception:
                     pass
 
+            xy = None
+            if action.is_complex():
+                d = getattr(action, "action_data", None)
+                xy = [getattr(d, "x", None), getattr(d, "y", None)]
             self.metrics_log.append({
-                "action": action.name, "state": latest_frame.state.name,
+                "action": action.name, "xy": xy, "state": latest_frame.state.name,
+                # wall-clock time and a short fingerprint of the grid this move was chosen on
+                "t": round(time.time(), 3),
+                "sig": hashlib.md5(repr(sig).encode()).hexdigest()[:12] if sig else None,
                 "levels_completed": getattr(latest_frame, "levels_completed", 0),
                 "win_levels": getattr(latest_frame, "win_levels", 0),
                 "viable_hypotheses": len(hyps), "changed": None,

@@ -28,6 +28,12 @@ on:
       models:
         description: "LLM models to try, in order (blank = provider default)"
         default: ""
+      agents:
+        description: "Agents to play: any of random, llm, hypothesis"
+        default: "random,llm,hypothesis"
+      max_usd_per_run:
+        description: "Spending cap per LLM run in USD (blank = none)"
+        default: "3"
       check_only:
         description: "Only list games and test the LLM key"
         type: boolean
@@ -134,6 +140,7 @@ jobs:
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
     env:
       ARC_MAX_ACTIONS: ${{ inputs.max_actions }}
+      LLM_MAX_USD: ${{ inputs.max_usd_per_run }}
       AGENT_SEED: ${{ matrix.seed }}
       GAME_LABEL: ${{ matrix.game }}
       OUT: ${{ github.workspace }}/raw/${{ matrix.game }}/run${{ matrix.seed }}
@@ -155,24 +162,29 @@ jobs:
           mkdir -p "$OUT"
 
       - name: Play - Random
+        if: ${{ contains(inputs.agents, 'random') }}
         env:
           ARC_METRICS_PATH: ${{ env.OUT }}/metrics_random.json
         run: cd ARC-AGI-3-Agents && python main.py --agent=randombaseline --game=${{ matrix.game }} || echo "::warning::Random crashed on ${{ matrix.game }}"
 
       - name: Play - LLM alone
+        if: ${{ contains(inputs.agents, 'llm') }}
         env:
           ARC_METRICS_PATH: ${{ env.OUT }}/metrics_llm.json
         run: cd ARC-AGI-3-Agents && python main.py --agent=llmbaseline --game=${{ matrix.game }} || echo "::warning::LLM agent crashed on ${{ matrix.game }}"
 
       - name: Play - HypothesisAgent
+        if: ${{ contains(inputs.agents, 'hypothesis') }}
         env:
           ARC_METRICS_PATH: ${{ env.OUT }}/metrics_hypothesis.json
         run: cd ARC-AGI-3-Agents && python main.py --agent=hypothesisagent --game=${{ matrix.game }} || echo "::warning::HypothesisAgent crashed on ${{ matrix.game }}"
 
-      - name: Check all three agents produced results
+      - name: Check every selected agent produced results
+        env:
+          AGENTS: ${{ inputs.agents }}
         run: |
           ok=1
-          for a in random llm hypothesis; do
+          for a in $(echo "$AGENTS" | tr ',' ' '); do
             if [ ! -s "$OUT/metrics_$a.json" ]; then echo "::error::no results from $a on ${{ matrix.game }} run ${{ matrix.seed }}"; ok=0; fi
           done
           python scoring/compare.py random=$OUT/metrics_random.json llm=$OUT/metrics_llm.json hypothesis=$OUT/metrics_hypothesis.json || true

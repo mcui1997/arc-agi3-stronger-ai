@@ -62,6 +62,16 @@ PROVIDERS = {
                "min_interval": 1, "reasoning": None, "json_mode": True},
 }
 DEFAULT_PROVIDER = "anthropic"
+
+# USD per million tokens (input, output), for the per-run spending cap
+PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00)}
+
+
+def price_for(model):
+    for name, p in PRICES_PER_MTOK.items():
+        if str(model).startswith(name):
+            return p
+    return None
 DEFAULT_BASE_URL = PROVIDERS["gemini"]["base_url"]
 # Flash-Lite first: it is the high-volume model, and gemini-3.5-flash's free
 # daily quota (about 20 requests, observed) cannot cover a 40-move game alone.
@@ -80,22 +90,35 @@ ACTION_HELP = {
 }
 
 SYSTEM_PROMPT = """You are playing an unknown turn-based puzzle game on a 64x64 grid.
-Nobody tells you the rules or the goal. Work them out by experimenting and
-watching how the grid changes after each action.
+Nobody tells you the rules or the goal. Work them out like a scientist: keep a
+small set of competing hypotheses, test them with actions, and drop the ones the
+evidence refutes.
 
 Each cell holds a color from 0 to 15, written as one hex character (0-9, a-f).
 Finishing a level raises levels_completed. GAME_OVER means you failed and the
-game will be restarted. Be efficient: every action counts.
+game restarts. Be efficient: every action counts.
 
 Reply with ONLY one JSON object and no other text:
-{"action": "ACTION1", "x": null, "y": null,
- "hypothesis": {"W": "what you think the rules are",
-                "G": "what you think the goal is",
-                "P": "what you expect this action to do",
-                "C": 0.5}}
+{"hypotheses": [
+   {"id": "H1", "W": "what you think the rules are",
+    "G": "what you think the goal is", "C": 0.5,
+    "predict": {"changes": true, "where": [row0, col0, row1, col1]}}
+ ],
+ "test": "H1",
+ "action": "ACTION1", "x": null, "y": null}
 
-Choose only from the available actions. For ACTION6 set x (column) and y (row)
-as integers 0-63; otherwise leave x and y null. C is your confidence, 0 to 1."""
+Rules:
+- Keep 1 to 3 active hypotheses that make different claims.
+- Every hypothesis predicts what your chosen action will do: "changes" is true
+  if the grid will change, false if not; "where" is the rectangle you expect to
+  change (rows and columns 0-63, inclusive), or null if you are not sure where.
+- After each move you are told which predictions were right. Drop or replace a
+  refuted hypothesis. A changed claim is a new hypothesis with a new id (H4,
+  H5, ...); never reuse an id.
+- "test" is the id of the hypothesis this action is meant to test.
+- C is your confidence in that hypothesis, 0 to 1.
+- Choose only from the available actions. For ACTION6 set x (column) and y (row)
+  as integers 0-63; otherwise leave x and y null."""
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -146,7 +169,7 @@ def describe_change(diff, state, levels_before, levels_after):
     return f"{diff['changed']} cells changed in rows {r0}-{r1}, cols {c0}-{c1}"
 
 
-def build_user_prompt(grid, state, levels, win_levels, available, history, notes):
+def build_user_prompt(grid, state, levels, win_levels, available, history, notes, verdicts=None):
     acts = "\n".join(f"- {a}: {ACTION_HELP.get(a, 'simple input')}" for a in available)
     if history:
         hist = "\n".join(f"{i + 1}. {h['action']} -> {h.get('effect') or 'pending'}"
@@ -155,10 +178,12 @@ def build_user_prompt(grid, state, levels, win_levels, available, history, notes
         hist = "(no actions yet)"
     prev = json.dumps(notes) if notes else "(none yet)"
     goal = f"{levels} of {win_levels}" if win_levels else f"{levels}"
+    checked = verdicts or "(nothing to check yet)"
     return (f"State: {state}\nLevels completed: {goal}\n\n"
             f"Available actions:\n{acts}\n\n"
             f"Your recent actions and what happened (oldest first):\n{hist}\n\n"
-            f"Your previous hypothesis:\n{prev}\n\n"
+            f"Your hypotheses from last turn:\n{prev}\n\n"
+            f"Checked against what your last action actually did:\n{checked}\n\n"
             f"Current grid (x = column from the ruler, y = row number):\n"
             f"{grid_to_text(grid)}\n\nReply with the JSON object only.")
 
@@ -177,8 +202,38 @@ def _clip_int(v):
         return None
 
 
-def parse_reply(text, available):
-    """Turn the LLM's reply into {action, x, y, hypothesis}, or None if unusable."""
+def _parse_where(v):
+    if not isinstance(v, (list, tuple)) or len(v) != 4:
+        return None
+    vals = [_clip_int(x) for x in v]
+    if any(x is None for x in vals):
+        return None
+    r0, c0, r1, c1 = vals
+    return [min(r0, r1), min(c0, c1), max(r0, r1), max(c0, c1)]
+
+
+def _parse_bool(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str) and v.strip().lower() in ("true", "false", "yes", "no"):
+        return v.strip().lower() in ("true", "yes")
+    return None
+
+
+def _describe_prediction(pred):
+    if pred.get("changes") is None:
+        return "no checkable prediction"
+    if not pred["changes"]:
+        return "predicts no change"
+    w = pred.get("where")
+    return f"predicts a change in rows {w[0]}-{w[2]}, cols {w[1]}-{w[3]}" if w else "predicts a change"
+
+
+def parse_reply(text, available, max_hypotheses=3):
+    """Turn the LLM's reply into {action, x, y, hypotheses, test, hypothesis}, or None.
+
+    hypotheses: up to max_hypotheses of {id, W, G, C, predict: {changes, where}}
+    hypothesis: the tested one in the shared H = (W, G, P, C) form"""
     if not text:
         return None
     t = re.sub(r"```(?:json)?", "", text).strip()
@@ -201,14 +256,79 @@ def parse_reply(text, available):
     x = y = None
     if action == "ACTION6":
         x, y = _clip_int(obj.get("x")), _clip_int(obj.get("y"))
-    h = obj.get("hypothesis") if isinstance(obj.get("hypothesis"), dict) else {}
-    try:
-        c = max(0.0, min(1.0, float(h.get("C", 0.5))))
-    except (TypeError, ValueError):
-        c = 0.5
-    hyp = {"W": str(h.get("W", ""))[:400], "G": str(h.get("G", ""))[:300],
-           "P": str(h.get("P", ""))[:300], "C": round(c, 3)}
-    return {"action": action, "x": x, "y": y, "hypothesis": hyp}
+
+    raw = obj.get("hypotheses")
+    if not isinstance(raw, list):                       # old single-hypothesis format
+        raw = [dict(obj.get("hypothesis") or {}, id="H1")] if isinstance(obj.get("hypothesis"), dict) else []
+    hyps, seen = [], set()
+    for k, h in enumerate(raw):
+        if not isinstance(h, dict):
+            continue
+        hid = re.sub(r"[^A-Za-z0-9_]", "", str(h.get("id") or f"H{k + 1}"))[:12].upper() or f"H{k + 1}"
+        if hid in seen:
+            continue
+        seen.add(hid)
+        try:
+            c = max(0.0, min(1.0, float(h.get("C", 0.5))))
+        except (TypeError, ValueError):
+            c = 0.5
+        pr = h.get("predict") if isinstance(h.get("predict"), dict) else {}
+        pred = {"changes": _parse_bool(pr.get("changes")), "where": _parse_where(pr.get("where"))}
+        if pred["changes"] is False:
+            pred["where"] = None
+        hyps.append({"id": hid, "W": str(h.get("W", ""))[:400], "G": str(h.get("G", ""))[:300],
+                     "C": round(c, 3), "predict": pred,
+                     "P": str(h.get("P", ""))[:300]})
+        if len(hyps) >= max_hypotheses:
+            break
+
+    test = re.sub(r"[^A-Za-z0-9_]", "", str(obj.get("test") or "")).upper()
+    tested = next((h for h in hyps if h["id"] == test), hyps[0] if hyps else None)
+    hyp = ({"W": tested["W"], "G": tested["G"],
+            "P": tested["P"] or _describe_prediction(tested["predict"]), "C": tested["C"]}
+           if tested else {"W": "", "G": "", "P": "", "C": 0.5})
+    for h in hyps:
+        h.pop("P", None)
+    return {"action": action, "x": x, "y": y, "hypotheses": hyps,
+            "test": tested["id"] if tested else None, "hypothesis": hyp}
+
+
+def check_predictions(hypotheses, diff):
+    """Check each hypothesis's prediction against what the move actually did.
+
+    Returns {id: True (confirmed) | False (refuted) | None (not checkable)}.
+    A predicted change is confirmed only if the grid changed and, when a
+    rectangle was given, the rectangle overlaps the cells that really changed."""
+    out = {}
+    for h in hypotheses or []:
+        pred = h.get("predict") or {}
+        if diff is None or pred.get("changes") is None:
+            out[h["id"]] = None
+            continue
+        changed = diff["changed"] != 0
+        if not pred["changes"]:
+            out[h["id"]] = not changed
+        elif not changed:
+            out[h["id"]] = False
+        elif pred.get("where") and diff.get("bbox"):
+            r0, c0, r1, c1 = pred["where"]
+            a0, b0, a1, b1 = diff["bbox"]
+            out[h["id"]] = not (r1 < a0 or a1 < r0 or c1 < b0 or b1 < c0)
+        else:
+            out[h["id"]] = True
+    return out
+
+
+def describe_verdicts(hypotheses, verdicts, diff):
+    if not hypotheses:
+        return None
+    seen = describe_change(diff, "", 0, 0) if diff is not None else "unknown"
+    lines = [f"Observed: {seen}."]
+    for h in hypotheses:
+        v = verdicts.get(h["id"])
+        tag = "CONFIRMED" if v else ("REFUTED" if v is False else "not checkable")
+        lines.append(f"- {h['id']} {_describe_prediction(h.get('predict') or {})}: {tag}")
+    return "\n".join(lines)
 
 
 def classify_error(exc):
@@ -245,7 +365,7 @@ class LLMClient:
     def __init__(self, api_key, base_url=DEFAULT_BASE_URL, models=None,
                  min_interval=10.0, max_retries=2, client=None,
                  sleep=time.sleep, clock=time.monotonic,
-                 reasoning="low", json_mode=False, max_tokens=None):
+                 reasoning="low", json_mode=False, max_tokens=None, max_usd=None):
         if client is None:
             from openai import OpenAI
             client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=60)
@@ -259,6 +379,9 @@ class LLMClient:
         self.reasoning = reasoning           # None = do not send reasoning_effort
         self.json_mode = json_mode
         self.max_tokens = max_tokens
+        self.max_usd = max_usd       # stop calling once this run has spent this much
+        self.spent_usd = 0.0
+        self.capped = False
         self.calls = 0
         self.tokens_in = 0
         self.tokens_out = 0
@@ -268,7 +391,7 @@ class LLMClient:
 
     @property
     def exhausted(self):
-        return all(m in self.dead for m in self.models)
+        return self.capped or all(m in self.dead for m in self.models)
 
     def _pace(self):
         if self._last is not None:
@@ -284,6 +407,8 @@ class LLMClient:
         does not exist is dropped for the rest of the run. A model that is only
         busy (rate limited, overloaded, timing out) is skipped for this turn
         only, and the next model is tried instead."""
+        if self.exhausted:                     # spending cap reached or no model left
+            return None, None
         for model in self.models:
             if model in self.dead:
                 continue
@@ -305,8 +430,17 @@ class LLMClient:
                     # routers (e.g. openrouter/free) report the model that really answered
                     used = getattr(resp, "model", None) or model
                     usage = getattr(resp, "usage", None)
-                    self.tokens_in += getattr(usage, "prompt_tokens", 0) or 0
-                    self.tokens_out += getattr(usage, "completion_tokens", 0) or 0
+                    tin = getattr(usage, "prompt_tokens", 0) or 0
+                    tout = getattr(usage, "completion_tokens", 0) or 0
+                    self.tokens_in += tin
+                    self.tokens_out += tout
+                    price = price_for(used)
+                    if price:
+                        self.spent_usd += tin / 1e6 * price[0] + tout / 1e6 * price[1]
+                    if self.max_usd and self.spent_usd >= self.max_usd and not self.capped:
+                        self.capped = True
+                        print(f"[llm] spending cap reached (${self.spent_usd:.2f} of ${self.max_usd:.2f}); "
+                              "no more LLM calls this run", flush=True)
                     self.calls += 1
                     self.models_used[used] += 1
                     return text, used
@@ -339,7 +473,8 @@ class LLMClient:
         return None, None
 
     def stats(self):
-        return {"calls": self.calls, "tokens_in": self.tokens_in,
+        return {"calls": self.calls, "spent_usd": round(self.spent_usd, 4),
+                "capped": self.capped, "tokens_in": self.tokens_in,
                 "tokens_out": self.tokens_out, "errors": dict(self.errors),
                 "models_used": dict(self.models_used),
                 "models_dropped": sorted(self.dead),
@@ -368,12 +503,15 @@ try:
                 min_interval=float(os.getenv("LLM_MIN_INTERVAL") or preset["min_interval"]),
                 reasoning=preset["reasoning"], json_mode=preset["json_mode"],
                 max_tokens=preset.get("max_tokens"),
+                max_usd=float(os.getenv("LLM_MAX_USD")) if os.getenv("LLM_MAX_USD") else None,
             ) if key else None
             print(f"[llm] provider={self.provider} models={self.model_list}", flush=True)
             if self.llm is None:
                 print(f"[llm] no LLM_API_KEY / {preset['key_name']} set: every move is a fallback", flush=True)
             self.history = []
             self.notes = None
+            self._pending_hyps = None     # hypotheses whose predictions the next frame will check
+            self._verdict_text = None
             self._prev_grid = None
             self._prev_levels = 0
             self.counts = Counter()
@@ -388,6 +526,17 @@ try:
 
         def decide(self, latest_frame):
             grid = latest_frame.frame[-1] if latest_frame.frame else None
+            # check last turn's predictions against what the move actually did, and
+            # attach the verdicts to that move's log entry
+            if self._pending_hyps:
+                diff = diff_cells(self._prev_grid, grid)
+                verdicts = check_predictions(self._pending_hyps, diff)
+                if self.metrics_log and self.metrics_log[-1].get("decided_by") == "llm":
+                    self.metrics_log[-1]["hyp_checks"] = verdicts
+                self._verdict_text = describe_verdicts(self._pending_hyps, verdicts, diff)
+            else:
+                self._verdict_text = None
+            self._pending_hyps = None
             self._record_effect(latest_frame, grid)
 
             if latest_frame.state in (GameState.NOT_PLAYED, GameState.GAME_OVER):
@@ -405,7 +554,7 @@ try:
                     grid, latest_frame.state.name,
                     getattr(latest_frame, "levels_completed", 0),
                     getattr(latest_frame, "win_levels", 0),
-                    names, self.history, self.notes)
+                    names, self.history, self.notes, self._verdict_text)
                 text, model = self.llm.complete(SYSTEM_PROMPT, user)
                 parsed = parse_reply(text, names) if text is not None else None
                 if text is not None and parsed is None:
@@ -416,11 +565,13 @@ try:
                 action = next(a for a in avail if a.name == parsed["action"])
                 if action.name == "ACTION6" and parsed["x"] is not None and parsed["y"] is not None:
                     self._next_xy = (parsed["x"], parsed["y"])
-                self.notes = parsed["hypothesis"]
-                hyps = [parsed["hypothesis"]]
+                self.notes = parsed["hypotheses"] or parsed["hypothesis"]
+                self._pending_hyps = parsed["hypotheses"]
+                hyps = parsed["hypotheses"] or [parsed["hypothesis"]]
                 label = action.name + (f"({parsed['x']},{parsed['y']})" if action.name == "ACTION6" else "")
                 self._extra_log = {"decided_by": "llm", "model": model,
-                                   "hypothesis": parsed["hypothesis"]}
+                                   "hypothesis": parsed["hypothesis"],
+                                   "hyps": parsed["hypotheses"], "test": parsed["test"]}
             else:
                 self.counts["fallback_moves"] += 1
                 action, hyps = decide_action(latest_frame, self.action_stats)

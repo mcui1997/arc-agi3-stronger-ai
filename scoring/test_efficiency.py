@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from aggregate import efficiency, load_baselines
+from aggregate import efficiency, hypothesis_metrics, info_time_metrics, load_baselines
 
 R11L = [22, 33, 51, 26, 52, 49]
 
@@ -39,6 +39,31 @@ def test_two_levels_and_cap():
     s1, s2 = 1.15, 1.15                                         # both capped at 1.15
     wsum = sum(range(1, 7))
     assert abs(e["arc_score"] - min((1 * s1 + 2 * s2) / wsum, 3 / wsum)) < 1e-12
+
+
+def test_hypothesis_metrics():
+    H = lambda *ids: [{"id": i} for i in ids]
+    log = [
+        {"action": "RESET"},
+        {"action": "ACTION1", "hyps": H("H1", "H2"), "hyp_checks": {"H1": True, "H2": False}},
+        {"action": "ACTION2", "hyps": H("H1", "H3"), "hyp_checks": {"H1": False, "H3": None}},  # H2 eliminated
+        {"action": "ACTION3", "hyps": H("H1", "H4"), "hyp_checks": {"H1": False, "H4": True}},  # H1 kept after refutation
+        {"action": "ACTION4", "hyps": H("H4"), "hyp_checks": {"H4": False}},                     # H1 eliminated; last H4 refutation has no next turn
+    ]
+    m = hypothesis_metrics(log)
+    assert m["generated"] == 4                       # H1, H2, H3, H4
+    assert (m["checked"], m["confirmed"], m["refuted"]) == (6, 2, 4)
+    assert (m["eliminated"], m["kept"]) == (2, 1)    # H2 dropped, H1 kept once then dropped
+    assert abs(m["hyp_efficiency"] - 2 / 5) < 1e-12
+    assert hypothesis_metrics([{"action": "ACTION1"}]) is None
+
+
+def test_info_time_metrics():
+    log = [{"sig": "a", "t": 0.0}, {"sig": "b", "t": 2.0}, {"sig": "a", "t": 4.0, "levels_completed": 1}]
+    m = info_time_metrics(log, tokens_in=300, tokens_out=60)
+    assert abs(m["new_states_per_action"] - 2 / 3) < 1e-12
+    assert m["sec_per_move"] == 2.0 and m["sec_to_l1"] == 4.0 and m["tokens_per_move"] == 120
+    assert info_time_metrics([{"action": "ACTION1"}])["new_states_per_action"] is None
 
 
 def test_baselines_file():

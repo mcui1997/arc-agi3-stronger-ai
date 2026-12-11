@@ -10,6 +10,7 @@ are recorded in the summary.
 Writes to OUT_DIR:
     summary.md               all tables, written to be pasted or read directly
     table_efficiency.tex     IEEE-ready efficiency-against-humans table
+    table_hypotheses.tex     IEEE-ready hypothesis / information / cost table
     per_run.csv              one row per agent per run (the raw scores)
     table_agents.tex         IEEE-ready booktabs table (mean and SD per axis)
     table_controls.tex       IEEE-ready scoring sanity-check table
@@ -102,6 +103,58 @@ def efficiency(log, baseline):
             "budget_x": len(log) / baseline[0]}
 
 
+# ------------------------------------------------------------------ hypotheses, information, time
+
+def hypothesis_metrics(log):
+    """Hypothesis bookkeeping for one LLM run (None if the run has no hypothesis sets).
+
+    generated     distinct hypothesis ids proposed
+    checked       predictions checked against what the move actually did
+    confirmed     of those, predictions that held
+    refuted       predictions that failed
+    eliminated    refutations after which the hypothesis was dropped next turn
+    kept          refutations after which the hypothesis was still held next turn
+                  ("incorrect hypotheses pursued")
+    """
+    steps = [e for e in log if e.get("hyps") is not None]
+    if not steps:
+        return None
+    ids = set()
+    checked = confirmed = refuted = eliminated = kept = 0
+    for k, e in enumerate(steps):
+        ids.update(h.get("id") for h in e.get("hyps") or [])
+        nxt = steps[k + 1] if k + 1 < len(steps) else None
+        nxt_ids = {h.get("id") for h in (nxt.get("hyps") or [])} if nxt else None
+        for hid, v in (e.get("hyp_checks") or {}).items():
+            if v is None:
+                continue
+            checked += 1
+            if v:
+                confirmed += 1
+            else:
+                refuted += 1
+                if nxt_ids is not None:
+                    if hid in nxt_ids:
+                        kept += 1
+                    else:
+                        eliminated += 1
+    return {"generated": len(ids), "checked": checked, "confirmed": confirmed,
+            "refuted": refuted, "eliminated": eliminated, "kept": kept,
+            "pred_accuracy": confirmed / checked if checked else None,
+            "hyp_efficiency": eliminated / len(log) if log else 0.0}
+
+
+def info_time_metrics(log, tokens_in=0, tokens_out=0):
+    """New distinct grid states per action, seconds per move, tokens per move."""
+    sigs = [e.get("sig") for e in log if e.get("sig")]
+    ts = [e.get("t") for e in log if isinstance(e.get("t"), (int, float))]
+    first_level = next((e.get("t") for e in log if (e.get("levels_completed") or 0) >= 1), None)
+    return {"new_states_per_action": len(set(sigs)) / len(log) if sigs and log else None,
+            "sec_per_move": (ts[-1] - ts[0]) / (len(ts) - 1) if len(ts) > 1 else None,
+            "sec_to_l1": (first_level - ts[0]) if first_level is not None and ts else None,
+            "tokens_per_move": (tokens_in + tokens_out) / len(log) if log and (tokens_in or tokens_out) else None}
+
+
 # ------------------------------------------------------------------ loading
 
 def action_types_by_game(raw_dir):
@@ -163,6 +216,8 @@ def load_runs(raw_dir):
                 "llm_calls": llm.get("calls", 0),
                 "tokens_in": llm.get("tokens_in", 0), "tokens_out": llm.get("tokens_out", 0),
                 "first_grid": data.get("first_grid"), "last_grid": data.get("last_grid"),
+                "hyp": hypothesis_metrics(log) if is_llm else None,
+                **info_time_metrics(log, llm.get("tokens_in", 0), llm.get("tokens_out", 0)),
                 "human_l1": eff["human_l1"] if eff else None,
                 "actions_to_l1": eff["actions_to_l1"] if eff else None,
                 "action_eff": eff["action_eff"] if eff else None,
@@ -218,12 +273,18 @@ def write_csv(runs, path):
     cols = ["agent", "game", "game_id", "seed", "actions", "levels", "win_levels", "deaths",
             *AXES, "passed", "classification", "llm_share", "llm_invalid_replies",
             "llm_calls", "tokens_in", "tokens_out",
-            "human_l1", "actions_to_l1", "action_eff", "arc_score", "valid"]
+            "human_l1", "actions_to_l1", "action_eff", "arc_score",
+            "hyp_generated", "hyp_checked", "hyp_refuted", "hyp_eliminated", "hyp_kept",
+            "pred_accuracy", "hyp_efficiency", "new_states_per_action", "sec_per_move",
+            "sec_to_l1", "tokens_per_move", "valid"]
     with open(path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         for r in sorted(runs, key=lambda r: (r["game"], ORDER.index(r["agent"]) if r["agent"] in ORDER else 9, str(r["seed"]))):
-            w.writerow({**r, "llm_share": "" if r["llm_share"] is None else round(r["llm_share"], 3)})
+            h = r.get("hyp") or {}
+            w.writerow({**r, "llm_share": "" if r["llm_share"] is None else round(r["llm_share"], 3),
+                        **{f"hyp_{k}": h.get(k) for k in ("generated", "checked", "refuted", "eliminated", "kept")},
+                        "pred_accuracy": h.get("pred_accuracy"), "hyp_efficiency": h.get("hyp_efficiency")})
 
 
 def latex_agent_table(rows, note=""):
@@ -252,6 +313,21 @@ def latex_efficiency_table(eff_rows):
              r"Agent & Runs & Levels & Action eff. & ARC score \\", r"\midrule"]
     for r in eff_rows:
         lines.append(f"{r['agent']} & {r['n']} & {r['levels']} & {r['eff']:.3f} & {r['arc']:.4f} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines)
+
+
+def latex_hypotheses_table(rows):
+    lines = [r"\begin{table}[t]", r"\centering",
+             r"\caption{Hypotheses, information and cost per run (means). Eliminated: refuted "
+             r"and dropped next move; kept: refuted but still held. New states: distinct grid "
+             r"states reached per action.}",
+             r"\label{tab:hypotheses}", r"\setlength{\tabcolsep}{2.5pt}",
+             r"\begin{tabular}{lcccccc}", r"\toprule",
+             r"Agent & Gen. & Acc. & Elim. & Kept & New st. & Tok./move \\", r"\midrule"]
+    for r in rows:
+        lines.append(f"{r['agent']} & {r['gen']} & {r['acc']} & {r['eli']} & {r['kept']} & "
+                     f"{r['nov']} & {r['tok']} \\\\".replace(",", "{,}"))
     lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
     return "\n".join(lines)
 
@@ -622,8 +698,46 @@ def main():
             md.append(f"| {g} | {bl[0]} | {sum(bl)} ({len(bl)} levels) | {mult} | {got} |")
         md.append("")
 
+    # ---- Table 4: hypotheses, information and time
+    def avg(vals, fmt_="{:.2f}"):
+        vals = [v for v in vals if v is not None]
+        return fmt_.format(st.mean(vals)) if vals else "n/a"
+    hyp_rows = []
+    md += ["## Table 4: hypotheses, information and time (mean per run)", "",
+           "LLM agents keep up to 3 competing hypotheses per move, each predicting whether the "
+           "move will change the grid and where. The code checks every prediction against what "
+           "actually happened and tells the LLM. A refuted hypothesis that is gone the next "
+           "move counts as eliminated; one still held counts as kept (an incorrect hypothesis "
+           "pursued). Hypothesis efficiency = eliminated / actions. Information gained per "
+           "action = new distinct grid states reached per action (applies to every agent).", "",
+           "| Agent | Runs | Hypotheses generated | Predictions checked | Prediction accuracy | "
+           "Refuted | Eliminated | Kept after refutation | Hypothesis efficiency | "
+           "New states per action | Seconds per move | Tokens per move |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for a in agents_present(runs):
+        rs = [r for r in runs if r["agent"] == a and r["valid"]]
+        if not rs:
+            continue
+        hs = [r["hyp"] for r in rs if r.get("hyp")]
+        g = lambda k: [h[k] for h in hs]
+        row = {"agent": a, "n": len(rs),
+               "gen": avg(g("generated"), "{:.1f}") if hs else "n/a",
+               "chk": avg(g("checked"), "{:.1f}") if hs else "n/a",
+               "acc": avg(g("pred_accuracy")) if hs else "n/a",
+               "ref": avg(g("refuted"), "{:.1f}") if hs else "n/a",
+               "eli": avg(g("eliminated"), "{:.1f}") if hs else "n/a",
+               "kept": avg(g("kept"), "{:.1f}") if hs else "n/a",
+               "heff": avg(g("hyp_efficiency"), "{:.3f}") if hs else "n/a",
+               "nov": avg([r["new_states_per_action"] for r in rs]),
+               "sec": avg([r["sec_per_move"] for r in rs], "{:.1f}"),
+               "tok": avg([r["tokens_per_move"] for r in rs], "{:,.0f}")}
+        hyp_rows.append(row)
+        md.append(f"| {a} | {row['n']} | {row['gen']} | {row['chk']} | {row['acc']} | {row['ref']} | "
+                  f"{row['eli']} | {row['kept']} | {row['heff']} | {row['nov']} | {row['sec']} | {row['tok']} |")
+    md += ["", "n/a: the agent does not state hypotheses, or the run predates per-move logging.", ""]
+
     if llm_runs:
-        md += ["## Table 4: LLM run integrity", "",
+        md += ["## Table 5: LLM run integrity", "",
                "A run counts as an LLM-alone result only if at least "
                f"{int(LLM_VALID_SHARE * 100)}% of its moves were chosen by the LLM "
                "(the rest are fallback moves when the API did not answer).", "",
@@ -636,7 +750,7 @@ def main():
 
     if llm_runs:
         costs = [run_cost(r) for r in llm_runs]
-        md += ["## Table 5: LLM usage and cost", "",
+        md += ["## Table 6: LLM usage and cost", "",
                "Token counts as reported by the API. Cost uses list prices "
                f"({', '.join(f'{m}: ${a:.2f} in / ${b:.2f} out per million tokens' for m, (a, b) in PRICES_PER_MTOK.items())}).", "",
                "| Model | Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |", "|---|---|---|---|---|---|---|"]
@@ -654,7 +768,7 @@ def main():
                 md.append(f"- {model}: {len(mc)} runs, ${sum(mc):.2f} total, ${st.mean(mc):.3f} per run.")
         md.append("")
 
-    md += ["## Table 6: scoring sanity check (synthetic logs)", "",
+    md += ["## Table 7: scoring sanity check (synthetic logs)", "",
            "Hand-built play logs with known behavior, scored by the same code. They show the "
            "scoring separates behaviors: only steady, varied, efficient progress is rated "
            "Stronger. These are synthetic, not ARC runs.", "",
@@ -666,8 +780,20 @@ def main():
     md += ["", "## Figures", "",
            "- `figures/fig_five_axis.png`: Table 1 as a chart",
            "- `figures/fig_move_effect.png`: Robustness by game",
-           "- `figures/fig_controls.png`: Table 6 as a chart",
+           "- `figures/fig_controls.png`: Table 7 as a chart",
            "- `figures/fig_games.png`: starting grid of each game; single grids in `figures/games/`", "",
+           "## Table 8: how each metric maps to the five dimensions", "",
+           "| Metric | What it shows | Dimension |", "|---|---|---|",
+           "| Levels completed (solve rate) | solving games never seen before | Generalization |",
+           "| Action efficiency, ARC score | solving them as efficiently as people do | Generalization |",
+           "| Recovery after game over (A_d) | changing course after a setback | Adaptation |",
+           "| Hypotheses eliminated / kept after refutation | revising beliefs when evidence contradicts them | Adaptation |",
+           "| Hypotheses generated, action variety (A_u), share of moves chosen by the agent | choosing its own hypotheses and experiments | Autonomy |",
+           "| New states per action (information gain) | how much each experiment reveals | Autonomy |",
+           "| Actions per level, earlier vs later levels (T) | using what earlier levels taught | Transfer |",
+           "| Moves that changed the grid (R), prediction accuracy | acting usefully and predicting correctly in unfamiliar states | Robustness |",
+           "| Tokens and seconds per move | computational cost of the above | Cost (reported, not scored) |",
+           "", "Transfer needs at least two completed levels to observe; no run reached that here.", "",
            "## Notes for the paper", "",
            "- Because G is a pass/fail gate, completing 1 of a game's 6 or 7 levels already "
            "gives G = 1. Table 2 reports levels completed against each game's total so "
@@ -688,6 +814,8 @@ def main():
     open(os.path.join(out_dir, "table_controls.tex"), "w").write(latex_controls_table(ctrl))
     if eff_rows:
         open(os.path.join(out_dir, "table_efficiency.tex"), "w").write(latex_efficiency_table(eff_rows))
+    if any(r["gen"] != "n/a" for r in hyp_rows):
+        open(os.path.join(out_dir, "table_hypotheses.tex"), "w").write(latex_hypotheses_table(hyp_rows))
     open(os.path.join(out_dir, "llm_hypotheses.md"), "w").write(llm_examples(runs))
 
     import matplotlib
