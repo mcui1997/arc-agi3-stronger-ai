@@ -1,0 +1,2 @@
+agent,game,game_id,seed,actions,levels,win_levels,deaths,G,A_d,A_u,T,R,passed,classification,llm_share,llm_invalid_replies,llm_calls,tokens_in,tokens_out,human_l1,actions_to_l1,action_eff,arc_score,hyp_generated,hyp_checked,hyp_refuted,hyp_eliminated,hyp_kept,pred_accuracy,hyp_efficiency,new_states_per_action,sec_per_move,sec_to_l1,tokens_per_move,valid
+Claude Haiku 5.5,ls20,ls20-9607627b,1,81,0,7,0,0.0,0.0,0.992,0.0,0.988,2,Weak,1.0,0,81,258931,48021,22,,0.0,0.0,233,240,81,79,2,0.6625,0.9753086419753086,1.0,3.2642874985933306,,3789.5308641975307,True
