@@ -13,15 +13,20 @@ Michael Cui, Molly Pate · advisor: Lanier Watkins
   and builds the final combined tables and figures. Needs `ARC_API_KEY` and
   `ANTHROPIC_API_KEY` in Colab Secrets.
 
-## Headline result (run 10)
+## Headline result
 
 5 ARC-AGI-3 games (ls20, ft09, vc33, cn04, r11l) × 3 runs × 3 agents, 80 moves
 each, Claude Haiku 5.5 as the LLM. 45 runs, all valid; total LLM cost $0.65.
+Plus a Claude Sonnet 5.5 check (3 runs, $3.66).
 
 - **Claude Haiku 5.5** (LLM alone, no search): Weak in 15 of 15 runs, 0 levels
   completed. It changed the grid on more of its moves than the random agent did
   in cn04 and ft09, but never worked out a goal: in 13 of 15 runs its final
   hypothesis still begins "Goal: unknown", and its final confidence is 0.15 to 0.4.
+- **Claude Sonnet 5.5** (LLM alone, scaling check on ls20, cn04, ft09): Weak in 3
+  of 3, 0 levels. It understood more than Haiku (concrete goal hypotheses in all 3
+  runs; 70% of its ft09 clicks changed the board vs 16% for Haiku) but still did not
+  complete a level within 80 moves.
 - **Random**: Weak in 15 of 15, 0 levels.
 - **HypothesisAgent** (ours): Weak in 15 of 15; completed 1 level in 1 of 15 runs.
 - **Scoring sanity check** (synthetic logs): only steady, varied, efficient
