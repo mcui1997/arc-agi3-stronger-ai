@@ -1,15 +1,11 @@
 %=====================================================================
 %  Toward a Measurable Definition of "Stronger" AI for Cybersecurity
 %  Group 1 - JHU EN.695.753 Quantum AI (Fall 2026)
-%  Structured to match the group's prior IEEE paper house style.
 %
-%  HOW TO USE: red [TODO: ...] markers show what still needs writing.
-%  Search the file for "TODO" to find every open spot. The intro and the
-%  framework/definitions are drafted; the results and the deeper arguments
-%  are left as TODOs so they can be written to full quality.
-%
-%  This file compiles on its own (no external image). When the results
-%  figure is ready, add it where the Results TODO indicates.
+%  Figures (upload next to this file in Overleaf):
+%    fig_games.png, fig_five_axis.png, fig_move_effect.png
+%  All numbers come from results/final in the project repository.
+%  Remaining red [TODO] markers: the GenAI code comparison and one citation.
 %=====================================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -20,6 +16,10 @@
 \usepackage{booktabs}
 \usepackage{xcolor}
 \usepackage{url}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \usepackage[hidelinks]{hyperref}
 
 \newcommand{\todo}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
@@ -39,18 +39,23 @@ An Interactive Reasoning Test on ARC-AGI-3}
 Conventional artificial intelligence excels at narrow, static tasks but
 degrades sharply when confronted with novel situations that demand reasoning
 on the fly. This brittleness is central to cybersecurity, where adaptive
-adversaries continually create conditions a defender has never seen. In this
-paper we propose a rigorous, operational definition of ``Stronger'' AI that
-sits between conventional weak AI and general (strong) AI, grounded in five
-measurable dimensions: generalization, adaptation, autonomy, transfer, and
-robustness. We argue that the interactive reasoning benchmark ARC-AGI-3 is an
-appropriate instrument for measuring these dimensions, and we design a test
-harness that scores an agent by its action efficiency relative to a human
-baseline. We compare a reactive baseline agent against a search-assisted agent
-through the same harness, and we identify where quantum computation could
-contribute to this progression, specifically as a hypothesis-search mechanism.
-\todo{Finalize the abstract once results are in: state the headline finding
-(the test discriminates Weak from Stronger) and one quantitative result.}
+adversaries continually create conditions a defender has never seen. We
+propose an operational definition of ``Stronger'' AI that sits between
+conventional weak AI and general (strong) AI, grounded in five measurable
+dimensions: generalization, adaptation, autonomy, transfer, and robustness,
+each with a fixed pass threshold and no arbitrary weights. We argue that the
+interactive reasoning benchmark ARC-AGI-3 is an appropriate instrument for
+these dimensions and build a test harness that scores agents on the five
+dimensions, on action efficiency against human players, and on the quality of
+the hypotheses the agent states and tests. We evaluate four agents (a random
+baseline, a rule-based information-seeking agent, and two language models that
+play alone and externalize a bounded set of testable hypotheses) over 60 runs
+on five ARC-AGI-3 games. The test separates the agents: Claude Sonnet 5.5
+completed a level in 8 of 15 runs and was rated Stronger in 4, while Claude
+Haiku 5.5, the rule-based agent, and the random baseline were rated Weak in
+every run. No agent completed a second level, so transfer was never observed.
+We identify the hypothesis-search step as the point where a quantum
+search mechanism could be inserted and tested on the same instrument.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -79,10 +84,11 @@ far short of general intelligence. We call this band ``Stronger'' AI.
 
 This paper takes the top-down half of the research question. Rather than
 building a quantum prototype, we formalize what ``Stronger'' should mean,
-justify an existing interactive benchmark as a fair test of it, design an
-evaluation harness and metric suite that map onto the definition, and outline
-the experiment that validates whether the harness separates a weak agent from
-a stronger one.
+justify an existing interactive benchmark as a fair test of it, build an
+evaluation harness and metric suite that map onto the definition, and run the
+experiment that checks whether the harness separates weak agents from stronger
+ones. A measurement instrument has to exist before a quantum advantage can be
+claimed or refuted on it.
 
 Our contributions are summarized below:
 \begin{itemize}
@@ -94,39 +100,65 @@ arbitrary weighted score.
 \cite{arcagi3} as an appropriate test of fluid, adaptive reasoning, and map its
 mechanics and action-efficiency scoring onto the five dimensions and onto
 cybersecurity tasks.
-\item \textbf{An Evaluation Harness and Metric Suite.} We design a harness and
-a set of efficiency metrics that separate raw task success from learning
-efficiency, and we leave a clean seam for a quantum hypothesis search, which we
-frame as future work.
+\item \textbf{An Evaluation Harness and Metric Suite.} We build a harness on
+the official ARC-AGI-3 agent interface in which every agent externalizes its
+hypotheses, the harness checks each prediction against what the action
+actually did, and every move is logged so all metrics can be recomputed.
+\item \textbf{An Experiment.} We report 60 runs of four agents on five games,
+with the five-axis verdicts, efficiency against human players, hypothesis
+statistics, and cost, and we show where the definition separates the agents
+and where it cannot.
 \end{itemize}
 
 %---------------------------------------------------------------------
 \section{Related Work}
 \label{sec:related}
-\textbf{Weak, Strong, and the Space Between.} \todo{Full subsection. Summarize
-cutting-edge definitions of weak vs strong AI, beginning from the imitation
-game \cite{turing}. Use the DeepMind ``Levels of AGI'' framework
-\cite{levelsagi} to explain how performance, generality, and autonomy are
-separated, and contrast a narrow superhuman system such as AlphaZero
-\cite{silver} with general systems. Position ``Stronger'' as an intermediate
-band and state precisely how our definition differs.}
+\textbf{Weak, Strong, and the Space Between.} The question of whether a
+machine can think was first given an operational form by the imitation game
+\cite{turing}, which judges intelligence by behavior alone. Searle later drew
+the distinction between weak AI, a system that simulates intelligent behavior,
+and strong AI, a system that actually has a mind \cite{searle}. Neither notion
+gives an engineer a measurement. The ``Levels of AGI'' framework \cite{levelsagi}
+does: it separates performance (how well a system does a task, from emerging to
+superhuman) from generality (how many tasks it does it on) and treats autonomy as
+a separate axis of deployment. In that frame, AlphaZero \cite{silver} is a
+superhuman but narrow system: it masters chess, shogi, and Go through
+self-play, yet each game is given to it with fixed rules and a known goal. Our
+``Stronger'' band sits between narrow and general: we do not ask for human-level
+performance across all tasks, but for measurable competence on tasks whose rules
+and goals are unknown. Our definition differs from the Levels of AGI in two
+ways: it is tied to concrete observable behaviors with thresholds, and it adds
+adaptation and transfer, which describe how a system learns during a task rather
+than how well it performs at the end.
 
 \textbf{Interactive Reasoning Benchmarks.} Unlike static corpora, ARC-AGI-3
 \cite{arcagi3} measures fluid intelligence: an agent is placed in a novel,
 turn-based environment with no instructions and must explore, infer the goal,
 model the dynamics, and plan. It descends from the Abstraction and Reasoning
-Corpus and its measure-of-intelligence framing \cite{chollet}. Harness-free
-frontier models score below one percent while humans solve the benchmark
-reliably \cite{arcagi3}, which makes the weak/strong gap sharply visible.
-\todo{Expand: contrast with static benchmarks that frontier models saturate,
-and explain why saturation hides the capability we care about.}
+Corpus and its measure-of-intelligence framing \cite{chollet}, which defines
+intelligence as skill-acquisition efficiency over a scope of tasks, given
+priors and experience. Harness-free frontier models scored below one percent at
+release while humans solved the benchmark reliably \cite{arcagi3}, which makes
+the weak/strong gap sharply visible. Static benchmarks measure what a model
+already knows; once a model is trained on data close to the test, a high score
+stops distinguishing memorized skill from the ability to acquire a new one
+\cite{chollet}. A benchmark that is saturated hides exactly the capability a
+defender needs against a novel attack. An interactive, efficiency-scored
+benchmark of unseen games keeps that capability in view.
 
-\textbf{Machine Learning for Cyber Defense.} \todo{Full subsection. Review ML
-and deep learning for intrusion and malware detection and their known
-brittleness to distribution shift and adversarial manipulation
-\cite{sommerpaxson, biggio, apruzzese}. Motivate why adaptive reasoning, not
-raw classification accuracy, is the property that matters for an evolving
-threat landscape.}
+\textbf{Machine Learning for Cyber Defense.} Machine learning has been applied
+to intrusion detection, malware classification, and threat hunting for two
+decades, but its weaknesses there are well documented. Sommer and Paxson showed
+that anomaly-based intrusion detection operates outside the ``closed world''
+that classification assumes: attacks are rare, benign traffic is diverse, and
+errors are costly \cite{sommerpaxson}. Adversarial machine learning showed that
+models can be evaded or poisoned by an attacker who manipulates inputs
+\cite{biggio}. A recent review of machine learning in cybersecurity reaches
+similar conclusions for deployed systems, which remain sensitive to
+distribution shift and need constant maintenance \cite{apruzzese}. The common
+thread is that a classifier's accuracy on yesterday's data says little about
+its behavior on a new attack. This motivates measuring adaptive reasoning
+directly rather than classification accuracy.
 
 \textbf{Quantum Machine Learning.} Quantum feature maps embed data into a
 high-dimensional Hilbert space where classes may become easier to separate
@@ -134,10 +166,14 @@ high-dimensional Hilbert space where classes may become easier to separate
 provable advantage in specific settings \cite{huang, liu}. However, there is
 strong evidence that such advantages can concentrate away on real data, so that
 a well-tuned quantum kernel approaches a classical one \cite{thanasilp,
-concentration}. \todo{Add the cybersecurity-specific QML line: surveys and
-systems for quantum intrusion detection \cite{qmlsurvey, quantumnetsec, qmlids},
-and frame all of this as motivation to measure rather than assume an advantage.
-Mention the NISQ context \cite{preskill, cerezo}.}
+concentration}. In cybersecurity, recent surveys and systems apply quantum
+classifiers to network intrusion detection \cite{qmlsurvey, quantumnetsec}, and
+benchmarks have begun to run them on noisy quantum hardware \cite{qmlids}. All
+of this work operates in the noisy intermediate-scale quantum (NISQ) regime
+\cite{preskill}, where variational algorithms are the practical tool
+\cite{cerezo} and circuit size and noise limit what can be run. Given mixed
+evidence, we treat quantum advantage as a hypothesis to measure, not an
+assumption, and build the instrument first.
 
 %---------------------------------------------------------------------
 \section{A Measurable Definition of Stronger AI}
@@ -152,65 +188,75 @@ write the composite as
 where $G$ is generalization, $A_d$ adaptation, $A_u$ autonomy, $T$ transfer,
 and $R$ robustness. Following the project guidance, we do not assign arbitrary
 weights to manufacture a score; instead each dimension is tied to an observable
-behavior in ARC-AGI-3 and qualified against a threshold. Table~\ref{tab:axes}
-gives the mapping we develop in this section.
+behavior in ARC-AGI-3, scored in $[0,1]$, and passed at a fixed threshold of
+$0.5$. Table~\ref{tab:axes} gives the mapping.
 
 \begin{table*}[t]
 \caption{The five dimensions of Stronger AI, each tied to an observable
-ARC-AGI-3 behavior and a candidate metric.}
+ARC-AGI-3 behavior and a metric with a fixed pass threshold.}
 \label{tab:axes}
 \centering
-\begin{tabular}{@{}p{2.3cm}p{6.1cm}p{6.1cm}@{}}
+\begin{tabular}{@{}p{2.3cm}p{6.1cm}p{6.6cm}@{}}
 \toprule
-\textbf{Dimension} & \textbf{Observable behavior in ARC-AGI-3} & \textbf{Candidate metric / threshold} \\
+\textbf{Dimension} & \textbf{Observable behavior in ARC-AGI-3} & \textbf{Metric / threshold} \\
 \midrule
-Generalization ($G$) & Solves later levels that compose mechanics not seen in the tutorial level & Fraction of target levels completed; pass $\geq 0.5$ \\
-Adaptation ($A_d$) & Recovers after a death or a failed strategy by revising behavior & Share of setbacks followed by renewed progress; pass $\geq 0.5$ \\
-Autonomy ($A_u$) & Selects actions, and the hypotheses behind them, with no instructions & Normalized entropy of action choice; pass $\geq 0.5$ \\
-Transfer ($T$) & Reuses a rule learned on one level to speed up another & Reduction in actions-per-level, early vs late; pass $\geq 0.5$ \\
-Robustness ($R$) & Maintains performance under hazards, walls, and noisy frames & $1-\text{deaths}/\text{actions}$; pass $\geq 0.5$ \\
+Generalization ($G$) & Solves a level of a game it has never seen, with no instructions & Fraction of the target levels completed (target: one level, see text); pass $\geq 0.5$; acts as a gate \\
+Adaptation ($A_d$) & Recovers after a game over by revising behavior & Share of game overs followed by new level progress; pass $\geq 0.5$ \\
+Autonomy ($A_u$) & Selects its own actions, and the hypotheses behind them, with no instructions & Normalized entropy of action types chosen; not applicable in games with one action type; pass $\geq 0.5$ \\
+Transfer ($T$) & Reuses a rule learned on one level to speed up another & Relative reduction in actions per level, earlier vs later levels; pass $\geq 0.5$ \\
+Robustness ($R$) & Keeps acting usefully under hazards and unfamiliar states & Share of actions that changed the game state; pass $\geq 0.5$ \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\textbf{Generalization.} A system generalizes if it makes progress on levels
-beyond the tutorial, which compose mechanics never shown during early play. We
-measure it as the fraction of target levels completed, $G = \ell_{\text{final}} /
-\ell_{\text{target}}$. A system that clears at least half of the available levels
-($G \geq 0.5$) is credited on this axis, since passing the midpoint requires
-solving stages whose rules were not demonstrated in the tutorial.
+\textbf{Generalization.} A system generalizes if it makes progress in a game
+it has never seen. In ARC-AGI-3 every game is new and no rules or goal are
+given, so completing even the first level requires inferring the goal from
+interaction alone. We measure $G = \min(1, \ell_{\text{final}} /
+\ell_{\text{target}})$. With the move budget used in our experiments
+(Section~\ref{sec:setup}), which is 1.9 to 11.4 times the human action count for
+the first level alone, later levels are out of reach for any agent, so we set
+$\ell_{\text{target}} = 1$ and $G$ becomes a pass/fail: 1 if the agent completed
+a level, 0 otherwise. Its mean over runs is then the solve rate.
 
-\textbf{Adaptation.} A system adapts if it revises its strategy after a setback
-rather than repeating what failed. We identify setbacks as transitions into the
-$\mathtt{GAME\_OVER}$ state and measure the share of setbacks that are followed by
-renewed level progress. A run that recovers from at least half of its setbacks
-($A_d \geq 0.5$) is credited; a run with no setbacks that still progresses is
-treated as not having needed to adapt.
+\textbf{Adaptation.} A system adapts if it revises its strategy after a
+setback rather than repeating what failed. We identify setbacks as transitions
+into the $\mathtt{GAME\_OVER}$ state and measure the share of setbacks that are
+followed by new level progress later in the run. A run with no setbacks
+receives $A_d = 1$ if it made progress and $0$ otherwise, so that an agent
+cannot earn adaptation credit without progress.
 
 \textbf{Autonomy.} A system is autonomous if it directs its own strategy with no
-instructions, deploying a range of actions rather than repeating one. We measure
-the normalized Shannon entropy of the agent's action selection (excluding the
-forced $\mathtt{RESET}$). Entropy at or above half of its maximum ($A_u \geq 0.5$)
-indicates a varied, self-chosen policy rather than a degenerate one.
+instructions, using a range of actions rather than repeating one. We measure
+the normalized Shannon entropy of the agent's action types (excluding the
+forced $\mathtt{RESET}$). Three of our five games offer a single action type
+(a click at a chosen coordinate), where entropy is zero for every agent by
+construction; we mark $A_u$ as not applicable there and leave it out of the
+verdict.
 
 \textbf{Transfer.} A system transfers knowledge if a rule learned on one level
-makes a later level cheaper to solve. We compare actions-per-level in the earlier
-and later halves of the solved levels and credit a relative reduction of at least
-one half ($T \geq 0.5$). Transfer requires at least two solved levels to be
+makes a later level cheaper to solve. We compare actions per level in the
+earlier and later halves of the solved levels and credit a relative reduction
+of at least one half. Transfer requires at least two solved levels to be
 observable, so it is zero by construction below that.
 
-\textbf{Robustness.} A system is robust if it maintains useful behavior under the
-game's hazards and noisy frames. We measure $R = 1 - \text{deaths}/\text{actions}$,
-the share of actions that do not end in failure, and credit $R \geq 0.5$.
+\textbf{Robustness.} A system is robust if it keeps acting usefully in states
+it has not seen, including hazards that end the game. We measure $R$ as the
+share of actions that changed the game state, since an action that changes
+nothing is wasted. ARC-AGI-3 games are deterministic and change only in
+response to an action, so an action without effect reflects a wrong belief
+about the game, not noise.
 
-\textbf{Classification.} Each axis is a pass/fail at its threshold. We count the
-passing axes: zero or one is Weak, two or three is Stronger, and four or five is
-Strong. Reporting the five axes separately, rather than a single raw benchmark
-score, is deliberate: a high score driven by one dimension (for example a lucky
-solve rate with no adaptation) would otherwise masquerade as general capability,
-which is exactly the confusion the definition is meant to prevent. The thresholds
-above are initial values to be calibrated against the baseline and multi-seed
-runs.
+\textbf{Classification.} Each axis is a pass/fail at $0.5$, and generalization
+acts as a gate. A run with $G < 0.5$ is Weak whatever its other scores. A run
+that passes $G$ and at least two other applicable axes is Stronger; a run that
+passes every applicable axis is Strong; anything else is Weak. The gate is
+deliberate: a random agent scores high on autonomy by construction, and an
+agent that changes the screen often scores high on robustness, so neither
+should be called Stronger without making real progress. Reporting the axes
+separately, rather than a single benchmark score, also prevents one dimension
+from masquerading as general capability. The thresholds were fixed before the
+final runs and were not tuned to the results.
 
 %---------------------------------------------------------------------
 \section{ARC-AGI-3 as the Test}
@@ -219,9 +265,11 @@ runs.
 presented as frames: a $64\times64$ grid where each cell is one of 16 colors
 \cite{arcagi3}. The world is turn-based and changes only in response to an
 action, so the benchmark rewards reasoning over reflexes. The action set is
-small: directional moves, a few game-specific triggers, a coordinate-selection
-action, and an undo. Reasoning steps, retries, and tool calls do not count as
-actions; only state-changing moves do.
+small: up to five simple actions (in many games, directional moves), a click
+at a chosen coordinate, an undo, and a reset; each game offers a subset.
+Reasoning steps, retries, and tool calls do not count as actions; only moves
+submitted to the game do. A game reports a $\mathtt{GAME\_OVER}$ state on
+failure and a count of levels completed.
 
 \textbf{Scoring: Relative Human Action Efficiency.} A level is scored by action
 efficiency against a human baseline,
@@ -237,83 +285,382 @@ E = \min\!\left(\frac{\sum_{\ell \le k} w_\ell}{\sum_{\ell \le n} w_\ell},\
 \frac{\sum_\ell w_\ell S_\ell}{\sum_\ell w_\ell}\right),
 \label{eq:env}
 \end{equation}
-for $k$ levels solved out of $n$. Runs are cut off at five times the human
-action count per level.
+for $k$ levels solved out of $n$. The human baseline $h_\ell$ is the
+upper-median action count of the best first-run human playthroughs, and official
+runs are cut off at five times the human action count per level \cite{arcagi3}.
 
-\textbf{Why ARC-AGI-3 is a Fair Test.} \todo{Core argument, write to full
-quality. Map each of the five dimensions onto a specific ARC-AGI-3 property
-(novelty = generalization, shifting mechanics = adaptation, no instructions =
-autonomy, composed levels = transfer, hazards and noisy frames = robustness),
-and justify each mapping.}
+\textbf{Why ARC-AGI-3 is a Fair Test.} Each of the five dimensions corresponds
+to a property of the benchmark's design. \emph{Generalization}: every game is
+new, built only on core-knowledge priors such as objects and basic geometry
+\cite{arcagi3}, so no agent can succeed by recalling training data; completing a
+level is direct evidence of handling something unseen. \emph{Adaptation}:
+games end on failure and restart, and an agent that repeats the action that
+ended the game makes no progress, so recovery after a game over is directly
+observable. \emph{Autonomy}: nothing is explained; the agent must decide what
+to try and why, and the harness records whether its moves came from itself or
+from a fallback. \emph{Transfer}: later levels compose mechanics introduced in
+earlier ones \cite{arcagi3}, so an agent that learned a rule should solve later
+levels in fewer actions. \emph{Robustness}: games contain hazards, distractors,
+and states the agent has not seen; acting usefully across them, rather than
+issuing moves that do nothing, is a property of the agent's model of the game.
+Two further properties make the test fair across agents. The score is relative
+to humans on the same game, so difficulty is normalized; and the game state is
+deterministic, so differences between agents are not caused by noise in the
+environment.
 
-\textbf{Cybersecurity Relevance.} \todo{Bridge back to the research question.
-Argue that adaptive-adversary detection, autonomous cyber defense, and
-novel-attack response are the operational analogues of the fluid reasoning
-ARC-AGI-3 measures, so a Stronger-AI score predicts cyber-defense value. Tie to
-the problem set (intrusion detection, malware, threat hunting).}
+\textbf{Cybersecurity Relevance.} The situation an ARC-AGI-3 agent faces is the
+one a defender faces against a new attack: an unfamiliar system, no labels, no
+rulebook, and a limited budget of actions, each of which costs time or exposes
+the defender. Threat hunting is hypothesis-driven: an analyst forms a theory of
+what an adversary is doing, runs a query or a probe to test it, and revises.
+Intrusion response requires inferring the attacker's goal from observed
+effects, as an agent infers a game's goal. Malware analysis in a sandbox is
+interaction with an unknown program to learn its rules. In each case the
+measures that matter are the ones ARC-AGI-3 rewards: progress on something new
+($G$), recovery after a wrong move ($A_d$), self-directed experimentation
+($A_u$), reuse of what was learned on the next incident ($T$), and a low rate of
+wasted actions ($R$). Action efficiency is the analogue of mean time to
+detect and respond. A system rated Stronger on this test is therefore a better
+candidate for adaptive defense than one rated Weak, even though the test itself
+contains no network traffic.
 
 %---------------------------------------------------------------------
 \section{Methodology}
 \label{sec:method}
-\textbf{Hypothesis Representation.} Each turn the agent externalizes a bounded
-set of testable hypotheses. A single hypothesis is the tuple
+\textbf{Hypothesis Representation.} On every move a language-model agent
+externalizes a bounded set of at most three testable hypotheses,
 \begin{equation}
+\mathcal{H}_t = \{H_1,\dots,H_k\},\quad k \le 3,\qquad
 H_i = (W_i,\ G_i,\ P_i,\ C_i),
 \label{eq:hyp}
 \end{equation}
-where $W_i$ is the proposed world model, $G_i$ the proposed goal, $P_i(a)$ the
-predicted outcome of each available action, and $C_i$ a confidence. This
-bounded set is the interface a search module consumes to choose the most
-informative next action, and it is the designed hand-off to a quantum-search
-extension.
+where $W_i$ is the proposed world model (the rules), $G_i$ the proposed goal,
+$P_i$ a prediction of what the chosen action will do, and $C_i$ a confidence in
+$[0,1]$. Each hypothesis keeps a stable identifier for as long as the agent
+holds it. A prediction states whether the grid will change and, if possible,
+the smallest rectangle in which the change will occur. The agent also names
+which hypothesis its action is meant to test. After the move, the harness
+computes the cells that changed and checks every prediction: a predicted change
+is confirmed only if the grid changed and the predicted rectangle overlaps the
+changed cells; a predicted absence of change is confirmed only if nothing
+changed. The verdicts (confirmed or refuted) are returned to the agent on its
+next turn. This turns the hypothesis set from narration into an object the
+harness can score, and it is the interface a search module, classical or
+quantum, would consume.
 
-\textbf{Agent Design.} We evaluate two agents that are identical except at one
-decision point, the action-selection seam. The baseline selects an action
-reactively, with no planning, standing in for a language model acting turn by
-turn. The search-assisted agent evaluates the hypothesis set and searches over
-actions before committing. \todo{Specify both agents precisely: the baseline's
-policy, the search objective (expected information gain over the hypothesis
-set), and the exact seam where a quantum search would replace the classical
-one. Add a class diagram and a choose\_action pseudocode listing to satisfy the
-Analysis and Design Document requirements (sections B, C, D).}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize,
+              minimum height=0.75cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box, minimum width=7.6cm] (base) {\texttt{Agent} (official ARC-AGI-3 interface)};
+\node[box, below=0.45cm of base, minimum width=7.6cm] (hyp)
+  {\texttt{HypothesisAgent}: logging, effect tracking, \texttt{decide()} seam};
+\node[box, below left=0.55cm and -2.3cm of hyp, minimum width=2.3cm] (rand) {\texttt{RandomBaseline}};
+\node[box, below=0.55cm of hyp, minimum width=2.4cm] (rule) {rule-based\\ \texttt{decide()}};
+\node[box, below right=0.55cm and -2.3cm of hyp, minimum width=2.3cm] (llm) {\texttt{LLMBaseline}};
+\node[box, below=0.45cm of llm, dashed, minimum width=2.3cm] (q) {quantum\\ hypothesis search};
+\draw[arr] (hyp) -- (base);
+\draw[arr] (rand) -- (hyp);
+\draw[arr] (rule) -- (hyp);
+\draw[arr] (llm) -- (hyp);
+\draw[arr, dashed] (q) -- (llm);
+\end{tikzpicture}
+\caption{Agent design. All agents share one class that logs every move in the
+same format, which feeds the scoring, and differ only in \texttt{decide()}.
+The dashed box is the
+future quantum hypothesis search, which would replace the language model's
+choice of which hypothesis to test.}
+\label{fig:design}
+\end{figure}
 
-\textbf{Metrics.} Beyond the benchmark score \eqref{eq:rhae}, we track
-efficiency metrics that separate raw success from learning efficiency:
+\textbf{Agent Design.} All agents are built on the official ARC-AGI-3 agent
+interface and share one class, which tracks whether each action changed the
+grid, records every move with its timestamp and a hash of the resulting state,
+and calls a single method, \texttt{decide()}, to choose the next action
+(Fig.~\ref{fig:design}). The agents differ only there.
+\begin{itemize}
+\item \textbf{Random} chooses uniformly among the actions the game offers, and a
+uniform coordinate for clicks. It is the floor.
+\item \textbf{HypothesisAgent} is a rule-based information seeker. It keeps a
+smoothed estimate of how often each action type changes the grid and plays the
+least-tried action, breaking ties by estimated effect; clicks are placed at
+random coordinates. It has no notion of a goal, and represents the reactive,
+non-learning end of the spectrum.
+\item \textbf{LLM baseline} (Algorithm~\ref{alg:llm}) is a language model that
+plays alone, with no search or tools. Each turn it receives the grid as text
+(one hexadecimal character per cell, with row and column rulers), the game
+state, the available actions, its 12 most recent actions with a description of
+what each changed, its hypothesis set from the previous turn, and the verdicts
+on its predictions. It replies with a JSON object containing its hypothesis set,
+the hypothesis being tested, and the action. We run it with two models,
+Claude Haiku 5.5 and Claude Sonnet 5.5, with identical prompts.
+\end{itemize}
+If the language model fails to answer (an API error or an unreadable reply) the
+harness plays a random fallback move and records it. A language-model run counts
+as a language-model result only if at least 80\% of its moves came from the
+model.
+
+\begin{algorithm}[t]
+\caption{LLM baseline: one move}
+\label{alg:llm}
+\begin{algorithmic}[1]
+\Require frame $F_t$, previous hypotheses $\mathcal{H}_{t-1}$, previous grid $F_{t-1}$, history $M$
+\State $\Delta \gets \textsc{Diff}(F_{t-1}, F_t)$ \Comment{changed cells, bounding box}
+\State $V \gets \textsc{CheckPredictions}(\mathcal{H}_{t-1}, \Delta)$ \Comment{verdicts}
+\State append $(a_{t-1}, \Delta)$ to $M$; log $V$ with move $t-1$
+\State $p \gets \textsc{Prompt}(F_t, \text{state}, \text{actions}, M_{-12:}, \mathcal{H}_{t-1}, V)$
+\State $r \gets \textsc{LLM}(p)$
+\If{$r$ parses and its action is available}
+  \State $(\mathcal{H}_t, h^\ast, a_t, x, y) \gets \textsc{Parse}(r)$ \Comment{$|\mathcal{H}_t| \le 3$}
+\Else
+  \State $a_t \gets$ random available action; mark move as fallback
+\EndIf
+\State log $(a_t, \mathcal{H}_t, h^\ast, \text{tokens})$; \Return $a_t$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Metrics.} Beyond the five axes and the benchmark score
+\eqref{eq:rhae}--\eqref{eq:env}, we track the metrics requested for the study:
+solve rate (levels completed), actions to solution, time to solution,
+hypotheses generated and evaluated, incorrect hypotheses pursued, tokens
+consumed, and information gained per action. We compute three efficiencies:
 \begin{align}
 \text{Action Efficiency} &= A_{\text{human}} / A_{\text{agent}},\\
 \text{Hypothesis Efficiency} &= (\text{hypotheses eliminated}) / (\text{actions}),\\
-\text{Information Efficiency} &= (\text{uncertainty reduction}) / (\text{actions}).
+\text{Information Efficiency} &= (\text{new states reached}) / (\text{actions}).
 \end{align}
-These efficiency metrics feed the axes of Section~\ref{sec:definition}: action
-efficiency evidences generalization and transfer (fewer actions per solved level
-as play progresses), hypothesis efficiency evidences autonomy and adaptation (how
-sharply the agent discriminates among its own hypotheses), and information
-efficiency evidences adaptation and robustness (uncertainty reduced per action
-under noise). All three are computed from the per-action run log the harness
-records.
+Action efficiency is averaged over completed levels and is 0 if none was
+completed. A hypothesis is \emph{eliminated} when one of its predictions is
+refuted and the agent drops it on the next turn; if the agent keeps holding it
+after the refutation, it is counted as an incorrect hypothesis pursued. We also
+report prediction accuracy, the share of checked predictions that were
+confirmed. The agent's internal uncertainty is not observable, so for
+information efficiency we use the number of distinct game states the agent
+reached per action, an observable lower bound on what its actions revealed.
+Table~\ref{tab:metricmap} maps each metric to the dimension it evidences.
+
+\begin{table}[t]
+\caption{Metrics and the dimension each one evidences.}
+\label{tab:metricmap}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{4.3cm}p{3.6cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Dimension} \\
+\midrule
+Levels completed; action efficiency; ARC score & Generalization \\
+Recovery after game over; hypotheses eliminated vs kept after refutation & Adaptation \\
+Hypotheses generated; action-type entropy; share of moves chosen by the agent; new states per action & Autonomy \\
+Actions per level, earlier vs later levels & Transfer \\
+Moves that changed the grid; prediction accuracy & Robustness \\
+Tokens and seconds per move & Cost (reported, not scored) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %---------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
-\todo{Write the full setup once decided. Specify: which ARC-AGI-3 environments
-(public games, e.g. ls20) and how many; number of episodes and seeds; the LLM
-used for the baseline and its settings; the action budget; and exactly how
-human baselines and RHAE are obtained. State what hardware or simulator is used
-and note that the official \texttt{arc-agi} toolkit (API key required) is the
-target environment.}
+\textbf{Games.} We use five ARC-AGI-3 games (Fig.~\ref{fig:games}): ls20, ft09,
+and vc33, three of the benchmark's public preview games, and cn04 and r11l,
+drawn at random (seed 2026) from the games available to our API key. ls20 and
+cn04 offer several action types; ft09, vc33, and r11l are played only by
+clicking. The games have 6 or 7 levels each. Human baselines for every level
+come from the scorecards returned by the ARC-AGI-3 service; for the first level
+they are 29 (cn04), 43 (ft09), 22 (ls20), 22 (r11l), and 7 (vc33) actions.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_games.png}
+\caption{Starting grid of each of the five ARC-AGI-3 games used. No rules or
+goals are given to any agent.}
+\label{fig:games}
+\end{figure*}
+
+\textbf{Runs.} Each of the four agents plays each game three times (seeds 1 to
+3), for 15 runs per agent and 60 runs in total. Every run is capped at 80
+actions, which is 1.9 to 11.4 times the human action count for the first level.
+The seed fixes the random and rule-based agents' choices; language-model
+outputs are not fully reproducible, so their three runs are independent
+samples.
+
+\textbf{Models and Infrastructure.} The language models are Claude Haiku 5.5 and
+Claude Sonnet 5.5, called through Anthropic's OpenAI-compatible API with up to
+8{,}000 output tokens per reply and no extended reasoning. The harness runs
+the official ARC-AGI-3 agents framework (pinned to commit \texttt{4743e7d})
+against the online ARC-AGI-3 service, which needs an API key. Runs execute in
+parallel as GitHub Actions jobs on standard hosted runners (no GPU; the
+language models run remotely). Each job saves its raw move log, and all tables
+and figures are computed from these logs by one script, so every number in this
+paper can be regenerated without replaying the games.
+
+\textbf{Validity and Cost.} All 30 language-model runs are valid: in every run at least 99\% of moves
+were chosen by the model, with one unreadable reply in 2{,}406 calls. Total API cost was \$18.94: \$0.92 for Haiku (\$0.06 per run) and
+\$18.02 for Sonnet (\$1.20 per run).
+
+\textbf{Scoring Sanity Check.} Before scoring the agents we scored four
+synthetic play logs with known behavior using the same code
+(Table~\ref{tab:controls}). Only the log with steady, varied, efficient progress
+is rated Stronger; a log that wanders with varied actions and a log that
+progresses with one repeated action are both Weak. This shows the verdict is
+not fixed by the scoring and responds to the intended behaviors.
+
+\begin{table}[t]
+\centering
+\caption{Scoring sanity check on synthetic play logs.}
+\label{tab:controls}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Synthetic behavior & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdict \\
+\midrule
+Stalling & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & Weak \\
+Wandering & 0.00 & 0.00 & 1.00 & 0.00 & 0.65 & Weak \\
+Narrow progress & 0.75 & 1.00 & 0.00 & 0.20 & 0.00 & Weak \\
+Progressing & 1.00 & 1.00 & 0.94 & 0.36 & 0.96 & Stronger \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %---------------------------------------------------------------------
 \section{Experiments and Results}
 \label{sec:results}
-\todo{This section is not yet to standard and must be built from real runs, not
-the preliminary offline prototype. At minimum include: (1) a main results table
-reporting RHAE and the efficiency metrics for the baseline and the
-search-assisted agent across the chosen environments, with mean and variance
-over seeds; (2) a per-dimension breakdown showing how each agent scores on
-$G, A_d, A_u, T, R$; (3) at least one figure (e.g. score vs. actions, or a
-per-level efficiency curve) at publication quality; and (4) a short analysis
-subsection interpreting where and why the agents differ. Do not present
-illustrative toy numbers as results.}
+\textbf{Five-Axis Verdicts.} Table~\ref{tab:results} and
+Fig.~\ref{fig:fiveaxis} report the five-axis scores. Claude Sonnet 5.5 is the
+only agent rated Stronger, in 4 of 15 runs (all three vc33 runs and one ls20
+run), and it completed a level in 8 of 15 runs. Claude Haiku 5.5 and
+HypothesisAgent each completed a level in 1 of 15 runs (both on r11l) and the
+random agent in none; all three were rated Weak in every run. Sonnet's solve
+rate is higher than Haiku's (8/15 vs 1/15, Fisher's exact test $p = 0.014$) and
+the random agent's (8/15 vs 0/15, $p = 0.002$). No agent completed a second
+level, so transfer is 0 for every run.
+
+\begin{table*}[t]
+\centering
+\caption{Five-axis scores on ARC-AGI-3 (mean $\pm$ SD over 15 runs per agent:
+5 games $\times$ 3 seeds). $A_u$ is averaged over cn04 and ls20 only; the other
+games offer one action type. Pass threshold 0.5 on every axis.}
+\label{tab:results}
+\begin{tabular}{lcccccl}
+\toprule
+Agent & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdicts \\
+\midrule
+Random & 0.00$\pm$0.00 & 0.00$\pm$0.00 & 0.99$\pm$0.01 & 0.00$\pm$0.00 & 0.73$\pm$0.37 & Weak 15/15 \\
+HypothesisAgent & 0.07$\pm$0.26 & 0.00$\pm$0.00 & 1.00$\pm$0.00 & 0.00$\pm$0.00 & 0.76$\pm$0.37 & Weak 15/15 \\
+Claude Haiku 5.5 & 0.07$\pm$0.26 & 0.00$\pm$0.00 & 0.93$\pm$0.05 & 0.00$\pm$0.00 & 0.83$\pm$0.29 & Weak 15/15 \\
+Claude Sonnet 5.5 & 0.53$\pm$0.52 & 0.27$\pm$0.46 & 0.93$\pm$0.06 & 0.00$\pm$0.00 & 0.91$\pm$0.11 & Weak 11/15, Stronger 4/15 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_five_axis.png}
+\caption{Five-axis scores per agent (mean $\pm$ SD over 15 runs). The dashed
+line is the pass threshold. Autonomy is high for every agent, including the
+random one, which is why generalization gates the verdict.}
+\label{fig:fiveaxis}
+\end{figure*}
+
+\textbf{Efficiency Against Humans.} Table~\ref{tab:efficiency} compares the
+agents with human players. Sonnet completed the first level of r11l in 6, 17,
+and 20 actions (human: 22) and of ft09 in 13 actions (human: 43), faster than the
+human baseline in all four cases. On vc33 it needed 40 to 64 actions where a
+human needs 7, and on ls20 it needed 24 (human: 22). Haiku's one completion took
+30 actions on r11l and HypothesisAgent's took 57. ARC environment scores are
+small for every agent (at most 0.015 on average) because no agent passed the
+first of six or seven levels, and the score is capped by the weighted share of
+levels completed \eqref{eq:env}.
+
+\begin{table}[t]
+\centering
+\caption{Efficiency against human players (mean over 15 runs). Action
+efficiency is $A_{\text{human}}/A_{\text{agent}}$ over completed levels (0 if
+none); ARC score is the environment score \eqref{eq:env}.}
+\label{tab:efficiency}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Agent & Runs & Levels & Action eff. & ARC score \\
+\midrule
+Random & 15 & 0 & 0.000 & 0.0000 \\
+HypothesisAgent & 15 & 1 & 0.026 & 0.0005 \\
+Claude Haiku 5.5 & 15 & 1 & 0.049 & 0.0017 \\
+Claude Sonnet 5.5 & 15 & 8 & 0.713 & 0.0148 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Hypotheses, Information, and Cost.} Table~\ref{tab:hypotheses} reports
+the hypothesis statistics for the two language models. With identical prompts,
+the two models behave differently. Haiku proposed 47 distinct hypotheses per run
+and 68\% of its checked predictions were correct; Sonnet proposed 16.5 and 88\%
+were correct. Haiku eliminated more hypotheses per run (37.9 vs 9.5), so its
+hypothesis efficiency is higher (0.47 vs 0.12 eliminations per action), but this
+reflects churn among wrong hypotheses rather than progress: it also kept more
+refuted hypotheses (16.7 vs 7.9 per run) and solved less. Sonnet reached more
+distinct states per action (0.91, against 0.77 for Haiku and 0.70 for the random
+and rule-based agents), so its experiments revealed more of each game. Both
+models used about 4{,}500 tokens per move; Sonnet took 6.7 seconds per move and
+Haiku 4.0.
+
+\begin{table}[t]
+\centering
+\caption{Hypotheses and information per run (means over 15 runs). Gen.:
+distinct hypotheses proposed; Acc.: share of checked predictions confirmed;
+Elim.: refuted and dropped next move; Kept: refuted but still held; Hyp.\ eff.:
+eliminations per action; New st.: distinct game states per action.}
+\label{tab:hypotheses}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+Agent & Gen. & Acc. & Elim. & Kept & Hyp.\ eff. & New st. \\
+\midrule
+Random & -- & -- & -- & -- & -- & 0.70 \\
+HypothesisAgent & -- & -- & -- & -- & -- & 0.70 \\
+Claude Haiku 5.5 & 47.0 & 0.68 & 37.9 & 16.7 & 0.47 & 0.77 \\
+Claude Sonnet 5.5 & 16.5 & 0.88 & 9.5 & 7.9 & 0.12 & 0.91 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Robustness by Game.} Fig.~\ref{fig:moveeffect} shows the share of
+moves that changed the grid, per game. In ls20, r11l, and vc33 almost every
+move changes the grid for every agent, so robustness does not separate them
+there. It does in ft09, where a click changes the board only on specific
+targets: 7\% of the random agent's clicks changed the board, 26\% of Haiku's,
+and 71\% of Sonnet's.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_move_effect.png}
+\caption{Robustness by game: share of moves that changed the grid (mean $\pm$
+SD over 3 runs). The agents differ mainly in ft09 and cn04.}
+\label{fig:moveeffect}
+\end{figure*}
+
+\textbf{Analysis.} Three findings stand out. First, the test separates the
+agents in the expected order, and the separation does not come from the
+harness: the two language models play through identical prompts and code, so
+the difference between them (8 vs 1 runs with a level, 4 vs 0 Stronger) is a
+difference in the models. Second, the verdict depends on more than solving.
+Sonnet completed level 1 of r11l in all three runs, faster than a human, yet
+those runs are Weak: autonomy does not apply in a click-only game, and in each
+run Sonnet later reached a game over and made no further progress, so
+adaptation is 0 and only robustness passes besides $G$. Its vc33 runs, which
+were the slowest relative to humans, are Stronger because Sonnet kept making
+progress: in two of them it recovered from a game over to complete the level,
+and the third completed it without a game over. Stronger in our sense therefore measures
+adaptive capability, not efficiency, which is why we report action efficiency
+alongside it. Third, hypothesis efficiency as defined rewards discarding
+hypotheses, which a model that proposes many poor ones does often. Prediction
+accuracy and the share of refuted hypotheses kept were more informative about
+which model understood the game. The random and rule-based agents reach the
+same number of new states per action (0.70) and have no goal model; the rule
+the HypothesisAgent follows does not help in games played by clicking, where it
+falls back to random coordinates.
 
 %---------------------------------------------------------------------
 \section{GenAI Code Comparison}
@@ -326,32 +673,77 @@ learned. Attribute the generated code clearly.}
 %---------------------------------------------------------------------
 \section{Discussion and Limitations}
 \label{sec:discussion}
-\todo{Write once results exist. Be explicit that the study validates the test
-instrument, and state clearly whether any observed gap reflects real capability
-or the design of the stand-in agents. Add the honest quantum caveat: cite the
-evidence that quantum kernel advantages can concentrate away on real data
-\cite{thanasilp, concentration}, and argue that the value of our test is
-precisely that it measures whether a quantum mechanism delivers a real gain
-rather than assuming it.}
+\textbf{What the Study Validates.} This study validates a test instrument, not
+an agent. The instrument behaves as a measurement should: synthetic logs with
+known behavior receive the intended verdicts, the random agent is never rated
+Stronger, and two models run through identical code receive different verdicts
+that agree with their solve rates. The gap between Haiku and Sonnet reflects
+the models, since nothing else differs between them. The gap between the
+language models and HypothesisAgent partly reflects the design of the
+rule-based agent, which has no goal model by construction and so cannot be
+expected to do better than a random agent.
+
+\textbf{Limitations.} The sample is small: three runs per agent and game, 15
+per agent. The 80-action budget, 1.9 to 11.4 times the human count for level 1,
+is far below the five-times-per-level budget of official ARC-AGI-3 runs, so no
+agent could reach later levels, and transfer, the dimension most relevant to
+learning across incidents, could not be observed. Because of the budget, $G$
+is a pass/fail on the first level rather than a fraction of all levels, which is
+lenient. Autonomy is not applicable in three of five games. Robustness is
+measured as the share of actions that change the game state, which separates
+agents only in games where many actions have no effect. Language-model outputs
+are not reproducible from a seed, and the models are accessed through an API
+whose versions can change. All runs use one model family. Finally, the public
+games may have been visible to the models during training; the two games chosen
+at random reduce but do not remove this concern.
+
+\textbf{The Quantum Caveat.} The motivating question is whether quantum
+computation can produce a Stronger AI. The evidence on quantum machine learning
+is mixed: quantum kernel methods can concentrate toward classical behavior on
+real data and lose their advantage \cite{thanasilp, concentration}, and quantum
+intrusion detectors are still evaluated on small problems and noisy hardware
+\cite{qmlids}. Our results do not test a quantum mechanism. Their value for the
+quantum question is that the instrument exists and has been shown to separate
+agents: a quantum hypothesis search can be inserted at one point in the
+language-model agent and must then earn a better verdict than the same agent
+without it, rather than being assumed to help.
 
 %---------------------------------------------------------------------
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
-\todo{Write last. Restate the definition, the test, and the main finding in a
-few sentences. Then describe the future work: replace the classical planner at
-the hypothesis-search seam with a quantum hypothesis search (e.g. QUBO/QAOA or
-amplitude amplification over the hypothesis set) and test whether the
-quantum-assisted agent scores higher than the language-model baseline on the
-same test.}
+We defined Stronger AI as measurable competence across generalization,
+adaptation, autonomy, transfer, and robustness, each tied to an observable
+behavior with a fixed threshold and generalization acting as a gate. We argued
+that ARC-AGI-3 is a fair test of these dimensions and of their cybersecurity
+analogues, and built a harness in which agents state testable hypotheses that
+are checked against every action. Over 60 runs on five games, the test
+separated four agents: Claude Sonnet 5.5 completed a level in 8 of 15 runs and
+was rated Stronger in 4, while Claude Haiku 5.5, a rule-based agent, and a
+random agent were Weak in every run. No agent completed a second level.
+
+Future work follows directly. First, the language model currently chooses
+which of its hypotheses to test. The quantum extension replaces that choice
+with a search over the hypothesis set and candidate actions, for example by
+encoding the expected information gain of each experiment as a QUBO and
+optimizing it with QAOA, or by using amplitude amplification to find
+hypotheses consistent with every observation so far. The quantum-assisted
+agent is then run on the same games, seeds, and budget, and is credited only if
+it earns a better verdict and better efficiency than the language model alone.
+Second, a larger action budget and more runs would make later levels reachable
+and transfer observable. Third, the same five-axis scoring can be applied to
+cyber ranges, where the levels are incidents and the actions are defender
+commands.
 
 %---------------------------------------------------------------------
 \begin{thebibliography}{00}
 \bibitem{turing} A. M. Turing, ``Computing machinery and intelligence,''
 \emph{Mind}, vol. 59, no. 236, pp. 433--460, 1950.
+\bibitem{searle} J. R. Searle, ``Minds, brains, and programs,''
+\emph{Behavioral and Brain Sciences}, vol. 3, no. 3, pp. 417--424, 1980.
 \bibitem{chollet} F. Chollet, ``On the measure of intelligence,''
 arXiv:1911.01547, 2019.
 \bibitem{arcagi3} ARC Prize Foundation, ``ARC-AGI-3: A new challenge for
-frontier agentic intelligence,'' Technical Report, 2025.
+frontier agentic intelligence,'' arXiv:2603.24621, 2026.
 \bibitem{levelsagi} M. R. Morris, J. Sohl-Dickstein, N. Fiedel, T. Warkentin,
 A. Dafoe, A. Faust, C. Farabet, and S. Legg, ``Levels of AGI: Operationalizing
 progress on the path to AGI,'' arXiv:2311.02462, 2023.
@@ -365,7 +757,8 @@ Symposium on Security and Privacy}, 2010, pp. 305--316.
 rise of adversarial machine learning,'' \emph{Pattern Recognition}, vol. 84,
 pp. 317--331, 2018.
 \bibitem{apruzzese} G. Apruzzese \emph{et al.}, ``The role of machine learning
-in cybersecurity,'' \emph{Digital Threats: Research and Practice}, 2023.
+in cybersecurity,'' \emph{Digital Threats: Research and Practice}, vol. 4,
+no. 1, 2023.
 \bibitem{preskill} J. Preskill, ``Quantum computing in the NISQ era and
 beyond,'' \emph{Quantum}, vol. 2, p. 79, 2018.
 \bibitem{cerezo} M. Cerezo \emph{et al.}, ``Variational quantum algorithms,''
@@ -385,24 +778,28 @@ vol. 17, pp. 1013--1017, 2021.
 \bibitem{thanasilp} S. Thanasilp, S. Wang, M. Cerezo, and Z. Holmes,
 ``Exponential concentration in quantum kernel methods,'' \emph{Nature
 Communications}, vol. 15, 2024.
-\bibitem{concentration} ``Numerical evidence against advantage with quantum
-fidelity kernels on classical data,'' arXiv:2211.16551, 2022.
-\todo{verify authors}
+\bibitem{concentration} L. Slattery, R. Shaydulin, S. Chakrabarti, M. Pistoia,
+S. Khairy, and S. M. Wild, ``Numerical evidence against advantage with quantum
+fidelity kernels on classical data,'' \emph{Physical Review A}, vol. 107,
+p. 062417, 2023.
 \bibitem{quantumnetsec} D. Abreu, D. Moura, C. E. Rothenberg, and A. Abel\'em,
 ``QuantumNetSec: Quantum machine learning for network security,''
 \emph{International Journal of Network Management}, vol. 35, 2025.
-\bibitem{qmlsurvey} ``Enhancing network intrusion detection with quantum
-machine learning: A comprehensive survey,'' \emph{Future Internet}, vol. 18,
-no. 5, 2026.
-\bibitem{qmlids} ``Benchmarking quantum machine learning methods for intrusion
-detection on noisy quantum computers,'' \emph{Quantum Machine Intelligence},
-2026.
+\bibitem{qmlsurvey} A. Kaissar, A. B. Nassif, and A. Bouridane, ``Enhancing
+network intrusion detection with quantum machine learning: A comprehensive
+survey of methods, metrics, and applications,'' \emph{Future Internet},
+vol. 18, no. 5, p. 234, 2026.
+\bibitem{qmlids} F. Cirillo, C. Esposito, and J. T. Seo, ``Benchmarking quantum
+machine learning methods for intrusion detection on noisy quantum computers,''
+\emph{Quantum Machine Intelligence}, vol. 8, p. 27, 2026.
 \bibitem{vaswani} A. Vaswani \emph{et al.}, ``Attention is all you need,'' in
 \emph{Advances in Neural Information Processing Systems}, 2017.
 \bibitem{adas} ``Autonomous Data Scientist (ADaS): A practical example of the
-future role of AI in cybersecurity.'' \todo{full citation}
+future role of AI in cybersecurity.'' \todo{full citation; a JHU ISI capstone
+titled ``Autonomous Data Scientist (ADaS): GPU-Accelerated, LLM-Enabled
+Interface for Anomaly Detection at Scale'' (S. Green, A. Liang, A. Nelson,
+Dec.\ 2025) may be the intended source. Delete this entry and \texttt{vaswani}
+if they are not cited in the text.}
 \end{thebibliography}
-\todo{Verify every citation's authors, venue, volume, and year before
-submission, and add any sources used in the sections you write.}
 
 \end{document}
