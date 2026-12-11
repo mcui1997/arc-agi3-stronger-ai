@@ -371,6 +371,21 @@ def llm_examples(runs, per_game=3):
             by_game[r["game"]].append(r)
     if not by_game:
         out.append("_No valid LLM runs._")
+    finals = []
+    for rs in by_game.values():
+        for r in rs:
+            hs = [e["hypothesis"] for e in r["log"] if e.get("hypothesis")]
+            if hs:
+                finals.append(hs[-1])
+    if finals:
+        unknown = sum(1 for h in finals if str(h.get("G", "")).strip().lower().startswith("unknown"))
+        confs = [h.get("C") for h in finals if isinstance(h.get("C"), (int, float))]
+        out += ["## Across all LLM runs", "",
+                f"- Final hypothesis states the goal as unknown in {unknown} of {len(finals)} runs."]
+        if confs:
+            out.append(f"- Final confidence ranges from {min(confs)} to {max(confs)} "
+                       f"(mean {st.mean(confs):.2f}).")
+        out.append("")
     for game in sorted(by_game):
         r = sorted(by_game[game], key=lambda r: str(r["seed"]))[0]
         moves = [(i, e) for i, e in enumerate(r["log"], 1) if e.get("hypothesis")]

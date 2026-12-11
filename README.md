@@ -5,84 +5,108 @@ AI for cybersecurity, built on the ARC-AGI-3 interactive reasoning benchmark.
 
 Michael Cui, Molly Pate · advisor: Lanier Watkins
 
-**Run it in Colab:** [open the notebook](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
-Add `ARC_API_KEY` and an LLM key (Gemini, Groq, OpenRouter or OpenAI) in Colab Secrets,
-pick the provider in the settings cell, then Runtime → Run all.
+- **Final results:** [`results/run-10/summary.md`](results/run-10/summary.md)
+  (tables), [`results/run-10/figures/`](results/run-10/figures) (figures),
+  [`results/run-10/table_agents.tex`](results/run-10/table_agents.tex) (IEEE table).
+- **Colab:** [open the notebook](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
+  Sections 1 to 3 show the final results with no keys; sections 4 to 7 rerun the
+  experiment with your own keys.
+
+## Headline result (run 10)
+
+5 ARC-AGI-3 games (ls20, ft09, vc33, cn04, r11l) × 3 runs × 3 agents, 80 moves
+each, Claude Haiku 5.5 as the LLM. 45 runs, all valid; total LLM cost $0.65.
+
+- **LLM alone** (Claude Haiku 5.5, no search): Weak in 15 of 15 runs, 0 levels
+  completed. It changed the grid on more of its moves than the random agent did
+  in cn04 and ft09, but never worked out a goal: in 13 of 15 runs its final
+  hypothesis still begins "Goal: unknown", and its final confidence is 0.15 to 0.4.
+- **Random**: Weak in 15 of 15, 0 levels.
+- **HypothesisAgent** (ours): Weak in 15 of 15; completed 1 level in 1 of 15 runs.
+- **Scoring sanity check** (synthetic logs): only steady, varied, efficient
+  progress is rated Stronger, so the Weak verdicts come from the agents, not from
+  a scoring that can only say Weak.
 
 ## What's here
 
 | Path | What it is |
 |------|------------|
-| `agents/arc_hypothesis_agent.py` | Our `HypothesisAgent` (information-seeking) and a `RandomBaseline` (weak), both logging in the same format so they are directly comparable. Built to ARC's official agent interface. |
-| `agents/llm_agent.py` | `LLMBaseline`: the "LLM alone" agent. Gemini (free tier) sees the grid as text plus its recent moves and picks every action, writing its guess about the rules in the shared H = (W, G, P, C) format. Paced for the free tier, switches models if one runs out of daily quota, and records any fallback moves so results stay honest. |
-| `agents/test_llm_agent.py` | Offline tests for the LLM agent's parsing, prompts and retry logic. |
+| `agents/llm_agent.py` | `LLMBaseline`, the "LLM alone" agent. The LLM sees the grid as text plus its recent moves and their effects, picks every action, and writes its guess about the rules as H = (W, G, P, C). Works with any OpenAI-compatible provider; presets for Claude (default), OpenAI, Gemini, OpenRouter, NVIDIA, Groq and Mistral. Records tokens and any fallback moves. |
+| `agents/arc_hypothesis_agent.py` | Our `HypothesisAgent` (information seeking) and `RandomBaseline`, all logging in the same format. Built to ARC's official agent interface. |
 | `agents/slim_init.py` | Replaces ARC's `agents/__init__.py`, which imports every template and breaks on one (langgraph_thinking vs current Pillow). Loads only what we use. |
-| `scoring/five_axis_scoring.py` | Scores a run on the five dimensions (Generalization, Adaptation, Autonomy, Transfer, Robustness) and classifies Weak / Stronger / Strong. Generalization is a **gate**: no real progress means it cannot be Stronger. |
-| `scoring/compare.py` | Compares several runs and writes `comparison.json`. |
-| `scoring/run_scoring.py` | Scores a single run: `python scoring/run_scoring.py metrics.json` |
-| `scoring/test_five_axis.py` | Offline tests for the scoring (incl. a regression on the real zero-progress run). |
-| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Colab version of the three way comparison. Installs ARC's toolkit with uv in its own environment (no pip hang, no clash with Colab), lets you pick any OpenAI compatible LLM provider, charts the five axes and shows the LLM's hypotheses. |
+| `agents/test_llm_agent.py` | Offline tests for the LLM agent (parsing, prompts, retries, provider presets). |
+| `scoring/five_axis_scoring.py` | The five-axis score and Weak / Stronger / Strong verdict. |
+| `scoring/controls.py` | Synthetic play logs with known behavior (scoring sanity check). |
+| `scoring/aggregate.py` | Turns raw run logs into the tables, LaTeX, figures and LLM examples in `results/`. |
+| `scoring/compare.py`, `scoring/run_scoring.py` | Quick comparison of a few runs; score a single run. |
+| `scoring/test_five_axis.py` | Offline tests for the scoring. |
+| `results/run-N/` | Output of an experiment run, including `raw/` (every move log), so all tables and figures can be rebuilt without replaying games. |
+| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Colab version: view the final results, or rerun with your keys. |
 | `paper/main.tex` | The IEEE paper (compiles in Overleaf). |
-| `.github/workflows/run-agent.yml` | Runs random, LLM and HypothesisAgent on the same game, scores all three, uploads the comparison. |
+| `.github/workflows/run-agent.yml` | The experiment: one click runs every game and repeat in parallel and commits the results. |
 
-## Run it on GitHub (no local setup)
+## Run the experiment on GitHub
 
-1. **Add your ARC key as a secret.** Repo → Settings → Secrets and variables →
-   Actions → New repository secret. Name it `ARC_API_KEY`, paste your key from
-   <https://arcprize.org/platform>. The key is never stored in the code.
-   Add a second secret, `GEMINI_API_KEY`, with a free key from
-   <https://aistudio.google.com> for the LLM baseline.
-2. **Run the workflow.** Actions tab → "Run ARC-AGI-3 Comparison" → Run workflow.
-   Optionally set the game, action cap, Gemini models and the pause between
-   LLM calls. The LLM agent waits about 10 s between calls to stay inside the
-   free tier, so a 40-move game takes several minutes.
-3. **Get the results.** When it finishes, download the `comparison-results`
-   artifact (`comparison.json`, each agent's metrics, and the log). The
-   comparison table is also printed in the run's log, followed by how many of
-   the LLM agent's moves actually came from the LLM. If under 80% did (for
-   example the API was rate limited), the run is flagged as not a valid LLM
-   baseline.
+1. **Secrets** (repo → Settings → Secrets and variables → Actions): `ARC_API_KEY`
+   from <https://arcprize.org/platform>, and an LLM key, by default
+   `ANTHROPIC_API_KEY` (prepaid credits at platform.claude.com). Keys never
+   appear in the code.
+2. **Run:** Actions → "Run ARC-AGI-3 Experiment" → Run workflow. Inputs: games,
+   repeat runs, move cap, LLM provider and models. Tick "check only" to just list
+   the games your key can play and test the LLM key (about a minute).
+3. **Results:** the run page shows the summary, and the tables and figures are
+   committed to `results/run-<number>/`.
 
-The workflow installs ARC's toolkit with **uv** (fast), which avoids the slow
-`pip install` that hangs on the heavy dependency tree, and sets `ARC_BASE_URL`
-without a trailing slash (ARC's `.env.example` default produces a 404).
+How it works: a setup job lists the games and checks the LLM key; one job per
+(game, run) plays all three agents in parallel; a results job builds everything
+with `scoring/aggregate.py`. ARC's framework is pinned to a fixed commit and
+installed with **uv** (a plain `pip install .` hangs on its dependency tree).
+`ARC_BASE_URL` is set without a trailing slash (the `.env.example` default gives
+a 404).
 
-## The scoring, honestly
+## The scoring
 
-The five axes are transparent proxies, each in [0, 1] with a pass threshold:
+The five axes are transparent proxies, each in [0, 1] with a pass threshold of 0.5:
 
-- **Generalization** — fraction of target levels completed. **This is a gate:**
-  an agent that completes zero levels is Weak regardless of the other axes.
-- **Adaptation** — share of setbacks (deaths) followed by renewed progress; no
-  credit without progress.
-- **Autonomy** — normalized entropy of action selection (a structural property;
-  the gate prevents it from inflating a hollow verdict).
-- **Transfer** — reduction in actions-per-level from early to late levels.
-- **Robustness** — fraction of actions that actually change the world (falls back
-  to 1 − deaths/actions for logs without per-action effect data).
+- **Generalization (G):** 1 if the agent completed at least one level, else 0.
+  **This is a gate:** an agent that completes zero levels is Weak regardless of
+  the other axes. Its mean across runs is the share of runs that completed a level.
+- **Adaptation (A_d):** share of setbacks (game overs) followed by renewed
+  progress; no credit without progress.
+- **Autonomy (A_u):** normalized entropy over the action types the agent chose.
+  Not applicable in games that offer a single action type (click-only games such
+  as ft09, r11l and vc33), where it would be 0 for every agent by construction.
+- **Transfer (T):** reduction in actions per level from earlier to later levels.
+- **Robustness (R):** share of moves that actually changed the grid.
 
-Classification: Generalization must pass; then two or more other axes passing is
-Stronger, all five is Strong, otherwise Weak. Thresholds are initial values to
-calibrate against more runs.
+Verdict: Generalization must pass; then G plus at least two other axes passing
+is Stronger, all applicable axes passing is Strong, otherwise Weak. A random
+agent scores high on Autonomy by construction, which is why the gate exists.
+
+An LLM run counts only if at least 80% of its moves came from the LLM (the rest
+are fallback moves when the API did not answer); otherwise it is excluded and
+listed.
 
 ## Run it locally
 
 ```bash
 git clone https://github.com/arcprize/ARC-AGI-3-Agents.git
+cd ARC-AGI-3-Agents && git checkout 4743e7d0aaae0ded0d98a89a7e282e63564cd58b && cd ..
 pip install uv && (cd ARC-AGI-3-Agents && uv pip install --system .)
 cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
 cp agents/llm_agent.py ARC-AGI-3-Agents/agents/templates/llm_baseline_agent.py
 cp agents/slim_init.py ARC-AGI-3-Agents/agents/__init__.py
 export ARC_API_KEY=... ARC_BASE_URL=https://arcprize.org   # do not commit keys
-export GEMINI_API_KEY=...                                  # for llmbaseline
+export ANTHROPIC_API_KEY=...                               # for llmbaseline
+export ARC_METRICS_PATH=$PWD/metrics_llm.json ARC_MAX_ACTIONS=80
 cd ARC-AGI-3-Agents && python main.py --agent=llmbaseline --game=ls20
+python ../scoring/run_scoring.py ../metrics_llm.json
 ```
 
 ## Status
 
-Done: definition, ARC-AGI-3 expertise, harness, HypothesisAgent, random
-baseline, LLM baseline (Gemini), five-axis scoring (with the progress gate) and
-tests, the three-way comparison workflow, paper skeleton. Next: run the
-comparison across several games and seeds, then the GenAI code comparison
-(paper Section F). The quantum hypothesis-search arm is Group 2's and drops into
-the same `decide()` seam (future work).
+Done: definition, ARC-AGI-3 harness, Random / LLM alone / HypothesisAgent,
+five-axis scoring with the progress gate and a synthetic sanity check, the
+experiment workflow, and final results (run 10). Remaining: the paper text and
+the presentation. The quantum hypothesis-search arm is Group 2's; it plugs into
+the same `decide()` seam and would run on the same games as a fourth agent.

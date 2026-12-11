@@ -4,6 +4,11 @@ Each LLM move records H = (W, G, P, C): World rules, Goal, Prediction for the
 move, Confidence. Examples are the first, middle and last LLM move of one run
 per game, unedited.
 
+## Across all LLM runs
+
+- Final hypothesis states the goal as unknown in 13 of 15 runs.
+- Final confidence ranges from 0.15 to 0.4 (mean 0.23).
+
 ## cn04 (seed 1, levels completed 0)
 
 **Move 1: ACTION1** (claude-haiku-5-5)
