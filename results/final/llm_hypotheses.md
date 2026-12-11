@@ -1,8 +1,11 @@
 # What the LLMs thought: example hypotheses
 
-Each LLM move records H = (W, G, P, C): World rules, Goal, Prediction for the
-move, Confidence. Examples are the first, middle and last move of one run per
-game, unedited.
+On each move the LLM holds up to 3 hypotheses, picks one to test, and predicts
+where its action will change the grid. The code checks every prediction against
+what the move actually did (confirmed / refuted). Shown below: the tested
+hypothesis as W (world rules), G (goal), P (prediction), C (confidence), and the
+verdict on each active hypothesis. Examples are the first, middle and last move
+of one run per game, unedited.
 
 # Claude Haiku 5.5
 
