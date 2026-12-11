@@ -5,7 +5,12 @@
 %  Figures (upload next to this file in Overleaf):
 %    fig_games.png, fig_five_axis.png, fig_move_effect.png
 %  All numbers come from results/final in the project repository.
-%  Remaining red [TODO] marker: one citation (ADaS).
+%
+%  RED TEXT: anything inside \begin{draft}...\end{draft} is a first draft
+%  that still needs revision. Each one starts with a [TODO] note saying what
+%  to focus on. Once a section is revised, delete the TODO and remove the
+%  draft environment so the text turns black.
+%  Black text has been checked against the code and the results.
 %=====================================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -23,6 +28,7 @@
 \usepackage[hidelinks]{hyperref}
 
 \newcommand{\todo}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
+\newenvironment{draft}{\color{red}}{}
 
 \begin{document}
 
@@ -89,6 +95,9 @@ evaluation harness and metric suite that map onto the definition, and run the
 experiment that checks whether the harness separates weak agents from stronger
 ones. A measurement instrument has to exist before a quantum advantage can be
 claimed or refuted on it.
+\todo{Check the quantum framing: the intro poses quantum as the research
+question, but no quantum agent is run. Make sure nothing here promises a
+quantum result, and decide how to describe Group 2's part.}
 
 Our contributions are summarized below:
 \begin{itemize}
@@ -113,6 +122,10 @@ and where it cannot.
 %---------------------------------------------------------------------
 \section{Related Work}
 \label{sec:related}
+\todo{Expand and deepen all four subsections, with more sources (aim for the
+reference depth of our previous paper), and rewrite in our own voice.
+Citations already here are verified.}
+\begin{draft}
 \textbf{Weak, Strong, and the Space Between.} The question of whether a
 machine can think was first given an operational form by the imitation game
 \cite{turing}, which judges intelligence by behavior alone. Searle later drew
@@ -153,9 +166,9 @@ that anomaly-based intrusion detection operates outside the ``closed world''
 that classification assumes: attacks are rare, benign traffic is diverse, and
 errors are costly \cite{sommerpaxson}. Adversarial machine learning showed that
 models can be evaded or poisoned by an attacker who manipulates inputs
-\cite{biggio}. A recent review of machine learning in cybersecurity reaches
-similar conclusions for deployed systems, which remain sensitive to
-distribution shift and need constant maintenance \cite{apruzzese}. The common
+\cite{biggio}. A recent review of machine learning in cybersecurity reaches a
+similar conclusion: real deployments face intrinsic problems, and a large gap
+remains between research results and practice \cite{apruzzese}. The common
 thread is that a classifier's accuracy on yesterday's data says little about
 its behavior on a new attack. This motivates measuring adaptive reasoning
 directly rather than classification accuracy.
@@ -174,6 +187,7 @@ of this work operates in the noisy intermediate-scale quantum (NISQ) regime
 \cite{cerezo} and circuit size and noise limit what can be run. Given mixed
 evidence, we treat quantum advantage as a hypothesis to measure, not an
 assumption, and build the instrument first.
+\end{draft}
 
 %---------------------------------------------------------------------
 \section{A Measurable Definition of Stronger AI}
@@ -218,6 +232,9 @@ interaction alone. We measure $G = \min(1, \ell_{\text{final}} /
 the first level alone, later levels are out of reach for any agent, so we set
 $\ell_{\text{target}} = 1$ and $G$ becomes a pass/fail: 1 if the agent completed
 a level, 0 otherwise. Its mean over runs is then the solve rate.
+\todo{Strengthen the justification for passing $G$ on one level; this is the
+most likely objection to the definition. Consider whether to defend it as is
+or present it as a limitation of the move budget.}
 
 \textbf{Adaptation.} A system adapts if it revises its strategy after a
 setback rather than repeating what failed. We identify setbacks as transitions
@@ -289,6 +306,10 @@ for $k$ levels solved out of $n$. The human baseline $h_\ell$ is the
 upper-median action count of the best first-run human playthroughs, and official
 runs are cut off at five times the human action count per level \cite{arcagi3}.
 
+\todo{Core argument of the paper. Tighten the mapping of each dimension to
+an ARC-AGI-3 property, and make the cybersecurity bridge more concrete (for
+example, specific threat-hunting or incident-response workflows).}
+\begin{draft}
 \textbf{Why ARC-AGI-3 is a Fair Test.} Each of the five dimensions corresponds
 to a property of the benchmark's design. \emph{Generalization}: every game is
 new, built only on core-knowledge priors such as objects and basic geometry
@@ -323,6 +344,7 @@ wasted actions ($R$). Action efficiency is the analogue of mean time to
 detect and respond. A system rated Stronger on this test is therefore a better
 candidate for adaptive defense than one rated Weak, even though the test itself
 contains no network traffic.
+\end{draft}
 
 %---------------------------------------------------------------------
 \section{Methodology}
@@ -641,6 +663,11 @@ SD over 3 runs). The agents differ mainly in ft09 and cn04.}
 \label{fig:moveeffect}
 \end{figure*}
 
+\todo{Decide the story. Key choices: how to frame ``Stronger but slower than
+humans'' (Sonnet on vc33), why the r11l solves are Weak, and how much weight
+to put on hypothesis efficiency vs prediction accuracy. Numbers above are
+final.}
+\begin{draft}
 \textbf{Analysis.} Three findings stand out. First, the test separates the
 agents in the expected order, and the separation does not come from the
 harness: the two language models play through identical prompts and code, so
@@ -661,10 +688,15 @@ which model understood the game. The random and rule-based agents reach the
 same number of new states per action (0.70) and have no goal model; the rule
 the HypothesisAgent follows does not help in games played by clicking, where it
 falls back to random coordinates.
+\end{draft}
 
 %---------------------------------------------------------------------
 \section{Discussion and Limitations}
 \label{sec:discussion}
+\todo{Review as a critical reader: what would a reviewer attack? Check that
+every limitation is stated honestly and that the quantum caveat matches the
+framing chosen in the introduction.}
+\begin{draft}
 \textbf{What the Study Validates.} This study validates a test instrument, not
 an agent. The instrument behaves as a measurement should: synthetic logs with
 known behavior receive the intended verdicts, the random agent is never rated
@@ -699,10 +731,14 @@ quantum question is that the instrument exists and has been shown to separate
 agents: a quantum hypothesis search can be inserted at one point in the
 language-model agent and must then earn a better verdict than the same agent
 without it, rather than being assumed to help.
+\end{draft}
 
 %---------------------------------------------------------------------
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
+\todo{Write last. Restate the main finding in a few sentences, and make the
+future work match the agreed quantum framing and Group 2's role.}
+\begin{draft}
 We defined Stronger AI as measurable competence across generalization,
 adaptation, autonomy, transfer, and robustness, each tied to an observable
 behavior with a fixed threshold and generalization acting as a gate. We argued
@@ -725,6 +761,7 @@ Second, a larger action budget and more runs would make later levels reachable
 and transfer observable. Third, the same five-axis scoring can be applied to
 cyber ranges, where the levels are incidents and the actions are defender
 commands.
+\end{draft}
 
 %---------------------------------------------------------------------
 \begin{thebibliography}{00}
@@ -737,8 +774,9 @@ arXiv:1911.01547, 2019.
 \bibitem{arcagi3} ARC Prize Foundation, ``ARC-AGI-3: A new challenge for
 frontier agentic intelligence,'' arXiv:2603.24621, 2026.
 \bibitem{levelsagi} M. R. Morris, J. Sohl-Dickstein, N. Fiedel, T. Warkentin,
-A. Dafoe, A. Faust, C. Farabet, and S. Legg, ``Levels of AGI: Operationalizing
-progress on the path to AGI,'' arXiv:2311.02462, 2023.
+A. Dafoe, A. Faust, C. Farabet, and S. Legg, ``Position: Levels of AGI for
+operationalizing progress on the path to AGI,'' in \emph{Proc. 41st Int. Conf.
+Machine Learning (ICML)}, 2024.
 \bibitem{silver} D. Silver \emph{et al.}, ``A general reinforcement learning
 algorithm that masters chess, shogi, and Go through self-play,'' \emph{Science},
 vol. 362, no. 6419, pp. 1140--1144, 2018.
@@ -750,7 +788,7 @@ rise of adversarial machine learning,'' \emph{Pattern Recognition}, vol. 84,
 pp. 317--331, 2018.
 \bibitem{apruzzese} G. Apruzzese \emph{et al.}, ``The role of machine learning
 in cybersecurity,'' \emph{Digital Threats: Research and Practice}, vol. 4,
-no. 1, 2023.
+no. 1, art. 8, 2023.
 \bibitem{preskill} J. Preskill, ``Quantum computing in the NISQ era and
 beyond,'' \emph{Quantum}, vol. 2, p. 79, 2018.
 \bibitem{cerezo} M. Cerezo \emph{et al.}, ``Variational quantum algorithms,''
@@ -769,14 +807,15 @@ quantum speed-up in supervised machine learning,'' \emph{Nature Physics},
 vol. 17, pp. 1013--1017, 2021.
 \bibitem{thanasilp} S. Thanasilp, S. Wang, M. Cerezo, and Z. Holmes,
 ``Exponential concentration in quantum kernel methods,'' \emph{Nature
-Communications}, vol. 15, 2024.
+Communications}, vol. 15, art. 5200, 2024.
 \bibitem{concentration} L. Slattery, R. Shaydulin, S. Chakrabarti, M. Pistoia,
 S. Khairy, and S. M. Wild, ``Numerical evidence against advantage with quantum
 fidelity kernels on classical data,'' \emph{Physical Review A}, vol. 107,
 p. 062417, 2023.
 \bibitem{quantumnetsec} D. Abreu, D. Moura, C. E. Rothenberg, and A. Abel\'em,
 ``QuantumNetSec: Quantum machine learning for network security,''
-\emph{International Journal of Network Management}, vol. 35, 2025.
+\emph{International Journal of Network Management}, vol. 35, no. 4,
+art. e70018, 2025.
 \bibitem{qmlsurvey} A. Kaissar, A. B. Nassif, and A. Bouridane, ``Enhancing
 network intrusion detection with quantum machine learning: A comprehensive
 survey of methods, metrics, and applications,'' \emph{Future Internet},
@@ -784,14 +823,6 @@ vol. 18, no. 5, p. 234, 2026.
 \bibitem{qmlids} F. Cirillo, C. Esposito, and J. T. Seo, ``Benchmarking quantum
 machine learning methods for intrusion detection on noisy quantum computers,''
 \emph{Quantum Machine Intelligence}, vol. 8, p. 27, 2026.
-\bibitem{vaswani} A. Vaswani \emph{et al.}, ``Attention is all you need,'' in
-\emph{Advances in Neural Information Processing Systems}, 2017.
-\bibitem{adas} ``Autonomous Data Scientist (ADaS): A practical example of the
-future role of AI in cybersecurity.'' \todo{full citation; a JHU ISI capstone
-titled ``Autonomous Data Scientist (ADaS): GPU-Accelerated, LLM-Enabled
-Interface for Anomaly Detection at Scale'' (S. Green, A. Liang, A. Nelson,
-Dec.\ 2025) may be the intended source. Delete this entry and \texttt{vaswani}
-if they are not cited in the text.}
 \end{thebibliography}
 
 \end{document}
