@@ -138,7 +138,12 @@ def hypothesis_metrics(log):
                         kept += 1
                     else:
                         eliminated += 1
-    return {"generated": len(ids), "checked": checked, "confirmed": confirmed,
+    preds = [h.get("predict") or {} for e in steps for h in e.get("hyps") or []]
+    located = [p for p in preds if p.get("changes") and p.get("where")]
+    specific = [p for p in located
+                if (p["where"][2] - p["where"][0] + 1) * (p["where"][3] - p["where"][1] + 1) <= 1024]
+    return {"specific_share": len(specific) / len(preds) if preds else None,
+            "generated": len(ids), "checked": checked, "confirmed": confirmed,
             "refuted": refuted, "eliminated": eliminated, "kept": kept,
             "pred_accuracy": confirmed / checked if checked else None,
             "hyp_efficiency": eliminated / len(log) if log else 0.0}
@@ -708,12 +713,14 @@ def main():
            "move will change the grid and where. The code checks every prediction against what "
            "actually happened and tells the LLM. A refuted hypothesis that is gone the next "
            "move counts as eliminated; one still held counts as kept (an incorrect hypothesis "
-           "pursued). Hypothesis efficiency = eliminated / actions. Information gained per "
+           "pursued). Specific predictions = share of predictions naming a changed area of at "
+           "most a quarter of the grid. Hypothesis efficiency = eliminated / actions. "
+           "Information gained per "
            "action = new distinct grid states reached per action (applies to every agent).", "",
            "| Agent | Runs | Hypotheses generated | Predictions checked | Prediction accuracy | "
-           "Refuted | Eliminated | Kept after refutation | Hypothesis efficiency | "
-           "New states per action | Seconds per move | Tokens per move |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "Specific predictions | Refuted | Eliminated | Kept after refutation | "
+           "Hypothesis efficiency | New states per action | Seconds per move | Tokens per move |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for a in agents_present(runs):
         rs = [r for r in runs if r["agent"] == a and r["valid"]]
         if not rs:
@@ -724,6 +731,7 @@ def main():
                "gen": avg(g("generated"), "{:.1f}") if hs else "n/a",
                "chk": avg(g("checked"), "{:.1f}") if hs else "n/a",
                "acc": avg(g("pred_accuracy")) if hs else "n/a",
+               "spec": avg(g("specific_share")) if hs else "n/a",
                "ref": avg(g("refuted"), "{:.1f}") if hs else "n/a",
                "eli": avg(g("eliminated"), "{:.1f}") if hs else "n/a",
                "kept": avg(g("kept"), "{:.1f}") if hs else "n/a",
@@ -732,7 +740,7 @@ def main():
                "sec": avg([r["sec_per_move"] for r in rs], "{:.1f}"),
                "tok": avg([r["tokens_per_move"] for r in rs], "{:,.0f}")}
         hyp_rows.append(row)
-        md.append(f"| {a} | {row['n']} | {row['gen']} | {row['chk']} | {row['acc']} | {row['ref']} | "
+        md.append(f"| {a} | {row['n']} | {row['gen']} | {row['chk']} | {row['acc']} | {row['spec']} | {row['ref']} | "
                   f"{row['eli']} | {row['kept']} | {row['heff']} | {row['nov']} | {row['sec']} | {row['tok']} |")
     md += ["", "n/a: the agent does not state hypotheses, or the run predates per-move logging.", ""]
 

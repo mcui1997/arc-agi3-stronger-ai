@@ -109,12 +109,16 @@ Reply with ONLY one JSON object and no other text:
 
 Rules:
 - Keep 1 to 3 active hypotheses that make different claims.
+- A hypothesis keeps the same id for as long as you hold it, even when its
+  confidence changes. Only a genuinely new claim gets a new id (the next unused
+  number). Never bring back the id of a hypothesis you dropped.
 - Every hypothesis predicts what your chosen action will do: "changes" is true
-  if the grid will change, false if not; "where" is the rectangle you expect to
-  change (rows and columns 0-63, inclusive), or null if you are not sure where.
+  if the grid will change, false if not; "where" is the smallest rectangle you
+  expect to change (rows and columns 0-63, inclusive). A rectangle covering most
+  of the grid says almost nothing: use null if you cannot localize the change.
 - After each move you are told which predictions were right. Drop or replace a
-  refuted hypothesis. A changed claim is a new hypothesis with a new id (H4,
-  H5, ...); never reuse an id.
+  refuted hypothesis; keep one only if you have a specific reason, and say why
+  in its W.
 - "test" is the id of the hypothesis this action is meant to test.
 - C is your confidence in that hypothesis, 0 to 1.
 - Choose only from the available actions. For ACTION6 set x (column) and y (row)
