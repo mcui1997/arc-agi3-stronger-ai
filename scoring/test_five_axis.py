@@ -55,6 +55,14 @@ def run():
     # all scores bounded [0,1]
     check("scores bounded", all(0.0 <= s[k] <= 1.0 for k in ("G", "A_d", "A_u", "T", "R")))
 
+    # click-only game: one action type -> Autonomy not applicable, not a 0
+    clicks = [rec(action="ACTION6", changed=True) for _ in range(40)]
+    c = score_five_axes(clicks, n_action_types=1)
+    check("one action type -> Autonomy is None", c["A_u"] is None)
+    check("one action type -> no progress still Weak", c["classification"] == "Weak")
+    c2 = score_five_axes(clicks)
+    check("unknown action set -> Autonomy scored (0)", c2["A_u"] == 0.0)
+
     print(f"\n{passed}/{total} checks passed")
     return passed == total
 

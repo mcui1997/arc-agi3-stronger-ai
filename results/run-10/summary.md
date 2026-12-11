@@ -1,6 +1,6 @@
 # Results: Stronger AI test on ARC-AGI-3
 
-_Generated 2026-12-11 06:31 UTC_
+_Generated 2026-12-11 06:32 UTC_
 
 ## Setup
 
@@ -11,6 +11,8 @@ _Generated 2026-12-11 06:31 UTC_
 - ARC-AGI-3 agents framework commit: 4743e7d
 - Workflow run: https://github.com/mcui1997/arc-agi3-stronger-ai/actions/runs/48726892680
 - Pass threshold per axis: 0.5. Generalization is a gate: zero levels completed means Weak regardless of the other axes.
+- Action types per game (seen across all agents): cn04: ACTION1, ACTION2, ACTION3, ACTION4, ACTION5, ACTION6; ft09: ACTION6; ls20: ACTION1, ACTION2, ACTION3, ACTION4; r11l: ACTION6; vc33: ACTION6
+- Autonomy is not applicable in ft09, r11l, vc33 (one action type: every move is the same kind of action), so it is averaged over cn04, ls20 only and left out of those runs' pass counts.
 
 ## Headline
 
@@ -22,9 +24,9 @@ _Generated 2026-12-11 06:31 UTC_
 
 | Agent | Runs | Generalization | Adaptation | Autonomy | Transfer | Robustness | Levels | Verdicts |
 |---|---|---|---|---|---|---|---|---|
-| Random | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.39 ± 0.50 | 0.00 ± 0.00 | 0.73 ± 0.37 | 0.00 ± 0.00 | Weak 15 |
-| LLM alone | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.39 ± 0.50 | 0.00 ± 0.00 | 0.79 ± 0.34 | 0.00 ± 0.00 | Weak 15 |
-| HypothesisAgent | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 0.40 ± 0.51 | 0.00 ± 0.00 | 0.76 ± 0.37 | 0.07 ± 0.26 | Weak 15 |
+| Random | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.99 ± 0.01 | 0.00 ± 0.00 | 0.73 ± 0.37 | 0.00 ± 0.00 | Weak 15 |
+| LLM alone | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.98 ± 0.02 | 0.00 ± 0.00 | 0.79 ± 0.34 | 0.00 ± 0.00 | Weak 15 |
+| HypothesisAgent | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 1.00 ± 0.00 | 0.00 ± 0.00 | 0.76 ± 0.37 | 0.07 ± 0.26 | Weak 15 |
 
 ## Table 2: by game
 
@@ -113,5 +115,6 @@ Hand-built play logs with known behavior, scored by the same code. They show the
 
 ## Notes for the paper
 
-- Generalization is scored against the levels an agent actually reached (target = max(levels completed, 1)), so completing any level gives G = 1. The tables also report levels completed against the game's total so this lenient target is visible.
-- Autonomy measures how varied the action choices were. A random agent scores high on it by construction, which is why Generalization gates the verdict.
+- Because G is a pass/fail gate, completing 1 of a game's 6 or 7 levels already gives G = 1. Table 2 reports levels completed against each game's total so this is visible.
+- Generalization works as a gate: G = 1 if the agent completed at least one level, else 0. Its mean across runs is therefore the share of runs that completed a level.
+- Autonomy measures how varied the action choices were (normalized entropy over action types). A random agent scores high on it by construction, which is why Generalization gates the verdict. In games with one action type it is not applicable.

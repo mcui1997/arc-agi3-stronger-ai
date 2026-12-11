@@ -9,6 +9,11 @@ task progress cannot be "Stronger," no matter how it scores on the other axes.
 This prevents the false positive where an agent that solves nothing is labeled
 Stronger because it was, e.g., autonomous-by-construction and never died.
 
+Autonomy is "not applicable" (None) when the game offers only one action type
+(for example click-only games, where every move is ACTION6): variety across
+action types cannot be measured there, so the axis is left out of the pass
+count instead of scoring every agent 0 by construction.
+
 Each log record is a dict with keys:
     action (str), state (str), levels_completed (int), viable_hypotheses (int)
     changed (bool, optional) -- did this action change the world frame
@@ -38,7 +43,9 @@ def _actions_per_level(log):
     return segments
 
 
-def score_five_axes(log, target_levels=None, threshold=THRESHOLD):
+def score_five_axes(log, target_levels=None, threshold=THRESHOLD, n_action_types=None):
+    """n_action_types: how many distinct (non-RESET) action types the game offers.
+    If it is 1, Autonomy is not applicable and returned as None."""
     n = len(log)
     if n == 0:
         zero = {k: 0.0 for k in ("G", "A_d", "A_u", "T", "R")}
@@ -69,6 +76,8 @@ def score_five_axes(log, target_levels=None, threshold=THRESHOLD):
 
     # Autonomy: breadth of self-directed action selection (normalized entropy)
     A_u = _entropy(list(Counter(actions).values())) if actions else 0.0
+    if n_action_types == 1:
+        A_u = None                         # one action type: variety not measurable
 
     # Transfer: later levels solved more efficiently than earlier ones
     seg = _actions_per_level(log)
@@ -89,14 +98,16 @@ def score_five_axes(log, target_levels=None, threshold=THRESHOLD):
     else:
         R = max(0.0, 1.0 - deaths / n)
 
-    scores = {"G": round(G, 3), "A_d": round(A_d, 3), "A_u": round(A_u, 3),
+    scores = {"G": round(G, 3), "A_d": round(A_d, 3),
+              "A_u": None if A_u is None else round(A_u, 3),
               "T": round(T, 3), "R": round(R, 3)}
-    passed = sum(1 for v in scores.values() if v >= threshold)
+    applicable = [v for v in scores.values() if v is not None]
+    passed = sum(1 for v in applicable if v >= threshold)
 
     # Classification with the generalization gate
     if scores["G"] < threshold:
         cls = "Weak"                       # no real progress -> cannot be Stronger
-    elif passed == 5:
+    elif passed == len(applicable):        # every applicable axis passes
         cls = "Strong"
     elif passed >= 3:                      # G + at least two other axes
         cls = "Stronger"

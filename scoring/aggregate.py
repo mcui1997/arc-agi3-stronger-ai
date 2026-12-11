@@ -52,8 +52,26 @@ ARC_PALETTE = ["#FFFFFF", "#CCCCCC", "#999999", "#666666", "#333333", "#000000",
 
 # ------------------------------------------------------------------ loading
 
+def action_types_by_game(raw_dir):
+    """Distinct non-RESET action types seen per game, across every agent and run.
+    The random agent samples uniformly from what the game offers, so over 80 moves
+    this recovers the game's action set."""
+    seen = defaultdict(set)
+    for root, _, files in os.walk(raw_dir):
+        for f in files:
+            if f.startswith("metrics") and f.endswith(".json"):
+                try:
+                    data = json.load(open(os.path.join(root, f)))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                game = (data.get("game_id") or data.get("game_label") or "?").split("-")[0]
+                seen[game] |= {e.get("action") for e in data.get("log", []) if e.get("action") != "RESET"}
+    return seen
+
+
 def load_runs(raw_dir):
     runs = []
+    types = action_types_by_game(raw_dir)
     for root, _, files in os.walk(raw_dir):
         for f in sorted(files):
             if not (f.startswith("metrics") and f.endswith(".json")):
@@ -67,7 +85,7 @@ def load_runs(raw_dir):
             log = data.get("log", [])
             agent = LABELS.get(data.get("agent", ""), data.get("agent", "?"))
             game_id = data.get("game_id") or data.get("game_label") or "?"
-            score = score_five_axes(log)
+            score = score_five_axes(log, n_action_types=len(types[game_id.split("-")[0]]) or None)
             win_levels = max([e.get("win_levels", 0) or 0 for e in log] or [0])
             llm = data.get("llm") or {}
             moves = llm.get("llm_moves", 0) + llm.get("fallback_moves", 0)
@@ -143,16 +161,16 @@ def write_csv(runs, path):
             w.writerow({**r, "llm_share": "" if r["llm_share"] is None else round(r["llm_share"], 3)})
 
 
-def latex_agent_table(rows):
+def latex_agent_table(rows, note=""):
     lines = [r"\begin{table}[t]", r"\centering",
-             r"\caption{Five-axis scores on ARC-AGI-3 (mean $\pm$ SD over runs).}",
+             r"\caption{Five-axis scores on ARC-AGI-3 (mean $\pm$ SD over runs)." + note + "}",
              r"\label{tab:results}", r"\setlength{\tabcolsep}{3pt}",
              r"\begin{tabular}{lcccccc}", r"\toprule",
              r"Agent & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdict \\", r"\midrule"]
     for row in rows:
         if not row["n"]:
             continue
-        cells = [f"{row[a][0]:.2f}$\\pm${row[a][1]:.2f}" for a in AXES]
+        cells = ["n/a" if row[a][0] is None else f"{row[a][0]:.2f}$\\pm${row[a][1]:.2f}" for a in AXES]
         verdict = ", ".join(f"{k} {v}/{row['n']}" for k, v in row["verdicts"].most_common())
         lines.append(f"{row['agent']} & " + " & ".join(cells) + f" & {verdict} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
@@ -185,8 +203,8 @@ def _style(ax):
 
 
 def _titles(ax, title, subtitle):
-    ax.set_title(title, fontsize=11, loc="left", color="#222222", pad=20)
-    ax.text(0, 1.025, subtitle, transform=ax.transAxes, fontsize=8, color="#666666")
+    ax.set_title(title, fontsize=11, loc="left", color="#222222", pad=24)
+    ax.text(0, 1.035, subtitle, transform=ax.transAxes, fontsize=8, color="#666666")
 
 
 def _legend(ax, ncol):
@@ -194,7 +212,7 @@ def _legend(ax, ncol):
               bbox_to_anchor=(0.5, -0.12))
 
 
-def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.05)):
+def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1)):
     """values[s][g]; bars with a 2px-style gap; value labels above each bar."""
     import numpy as np
     n = len(series)
@@ -206,11 +224,14 @@ def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.05)):
         errs = errors.get(name) if errors else None
         ax.bar(pos, vals, width * 0.9, color=colors[i], label=name, zorder=2,
                edgecolor="white", linewidth=1)
+        # scores live in [0, 1], so the SD whiskers are clipped to that range
+        lo = [min(e, v) for v, e in zip(vals, errs)] if errs else [0] * len(vals)
+        hi = [min(e, 1 - v) for v, e in zip(vals, errs)] if errs else [0] * len(vals)
         if errs is not None and any(e > 0 for e in errs):
-            ax.errorbar(pos, vals, yerr=errs, fmt="none", ecolor="#444444",
+            ax.errorbar(pos, vals, yerr=[lo, hi], fmt="none", ecolor="#444444",
                         elinewidth=1, capsize=2, zorder=3)
-        for p, v, e in zip(pos, vals, errs if errs is not None else [0] * len(vals)):
-            ax.text(p, v + (e or 0) + 0.02, f"{v:.2f}", ha="center", va="bottom",
+        for p, v, h in zip(pos, vals, hi):
+            ax.text(p, v + h + 0.02, f"{v:.2f}", ha="center", va="bottom",
                     fontsize=7, color="#444444")
     ax.set_xticks(x)
     ax.set_xticklabels(groups)
@@ -224,8 +245,8 @@ def fig_five_axis(rows, path, subtitle):
     rows = [r for r in rows if r["n"]]
     series = [r["agent"] for r in rows]
     groups = [AXIS_NAMES[a] for a in AXES]
-    values = {r["agent"]: [r[a][0] for a in AXES] for r in rows}
-    errors = {r["agent"]: [r[a][1] for a in AXES] for r in rows}
+    values = {r["agent"]: [r[a][0] or 0.0 for a in AXES] for r in rows}
+    errors = {r["agent"]: [r[a][1] or 0.0 for a in AXES] for r in rows}
     fig, ax = plt.subplots(figsize=(7.2, 3.4), dpi=200)
     grouped_bars(ax, groups, series, values, errors, [COLORS.get(s, "#6a4ce2") for s in series])
     _style(ax)
@@ -386,13 +407,17 @@ def main():
 
     games = sorted({r["game"] for r in runs})
     seeds = sorted({str(r["seed"]) for r in runs})
+    types = action_types_by_game(raw_dir)
+    one_action = sorted(g for g in games if len(types.get(g, ())) == 1)
+    multi_action = sorted(g for g in games if len(types.get(g, ())) > 1)
     llm_runs = [r for r in runs if r["agent"] == "LLM alone"]
     models = Counter()
     for r in llm_runs:
         models.update(r["llm_models"])
     max_actions = sorted({r["actions"] for r in runs})
     subtitle = (f"{len(games)} game(s) × {len(seeds)} run(s), up to {meta.get('max_actions', '?')} "
-                f"moves each; LLM: {meta.get('provider', '?')}")
+                f"moves each; LLM: {meta.get('provider', '?')}"
+                + (f". Autonomy over {', '.join(multi_action)} only" if one_action else ""))
 
     # ---- summary.md
     md = ["# Results: Stronger AI test on ARC-AGI-3", "",
@@ -407,7 +432,13 @@ def main():
           f"- ARC-AGI-3 agents framework commit: {meta.get('arc_commit', '?')}",
           f"- Workflow run: {meta.get('run_url', 'local')}",
           f"- Pass threshold per axis: {THRESHOLD}. Generalization is a gate: zero levels "
-          "completed means Weak regardless of the other axes.", ""]
+          "completed means Weak regardless of the other axes.",
+          "- Action types per game (seen across all agents): "
+          + "; ".join(f"{g}: {', '.join(sorted(types.get(g, ())))}" for g in games),
+          (f"- Autonomy is not applicable in {', '.join(one_action)} (one action type: "
+           "every move is the same kind of action), so it is averaged over "
+           f"{', '.join(multi_action) or 'no games'} only and left out of those runs' pass counts."
+           if one_action else "- Autonomy applies in every game."), ""]
 
     md += ["## Headline", ""]
     for row in rows:
@@ -495,18 +526,22 @@ def main():
            "- `figures/fig_controls.png`: Table 5 as a chart",
            "- `figures/fig_games.png`: starting grid of each game; single grids in `figures/games/`", "",
            "## Notes for the paper", "",
-           "- Generalization is scored against the levels an agent actually reached "
-           "(target = max(levels completed, 1)), so completing any level gives G = 1. "
-           "The tables also report levels completed against the game's total so this "
-           "lenient target is visible.",
-           "- Autonomy measures how varied the action choices were. A random agent scores high "
-           "on it by construction, which is why Generalization gates the verdict.",
+           "- Because G is a pass/fail gate, completing 1 of a game's 6 or 7 levels already "
+           "gives G = 1. Table 2 reports levels completed against each game's total so "
+           "this is visible.",
+           "- Generalization works as a gate: G = 1 if the agent completed at least one level, "
+           "else 0. Its mean across runs is therefore the share of runs that completed a level.",
+           "- Autonomy measures how varied the action choices were (normalized entropy over "
+           "action types). A random agent scores high on it by construction, which is why "
+           "Generalization gates the verdict. In games with one action type it is not applicable.",
            ""]
     open(os.path.join(out_dir, "summary.md"), "w").write("\n".join(md))
 
     write_csv(runs, os.path.join(out_dir, "per_run.csv"))
     if rows:
-        open(os.path.join(out_dir, "table_agents.tex"), "w").write(latex_agent_table(rows))
+        note = (f" $A_u$ is averaged over {', '.join(multi_action)} only; the other games offer one action type."
+                if one_action else "")
+        open(os.path.join(out_dir, "table_agents.tex"), "w").write(latex_agent_table(rows, note))
     open(os.path.join(out_dir, "table_controls.tex"), "w").write(latex_controls_table(ctrl))
     open(os.path.join(out_dir, "llm_hypotheses.md"), "w").write(llm_examples(runs))
 

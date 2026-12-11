@@ -41,7 +41,7 @@ def main():
     print(header)
     print("-" * len(header))
     for label, r in runs.items():
-        row = f"{label:16s} " + " ".join(f"{r[a]:5.2f}" for a in AXES)
+        row = f"{label:16s} " + " ".join("  n/a" if r[a] is None else f"{r[a]:5.2f}" for a in AXES)
         print(row + f" {r['details']['final_levels']:>7} {r['classification']:>10} {r['passed']:>7}")
 
     for label, s in llm_stats.items():
