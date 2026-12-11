@@ -1,18 +1,11 @@
 # Final results
 
-Main experiment (GitHub run 10: Random, Claude Haiku 5.5 and HypothesisAgent on
-ls20, ft09, vc33, cn04 and r11l, 3 runs each) combined with the Claude Sonnet 5.5
-check run from the Colab notebook (ls20, cn04 and ft09, 1 run each). 80 moves per
-run throughout.
+Built by `scoring/build_final.py` from workflow runs run-14, run-15, run-16, run-17, run-18. Every table and figure
+is computed from the move logs in `raw/`.
 
-- `summary.md`: all tables
-- `efficiency.md`, `table_efficiency.tex`: efficiency against human players (action
-  efficiency and ARC's official score, using ARC's human baselines)
-- `table_agents.tex`, `table_controls.tex`: IEEE-ready tables
-- `figures/`: charts and game grids
-- `llm_hypotheses.md`: what each LLM concluded about the games
-- `per_run.csv`: one row per agent per run
+- Random, Claude Haiku 5.5 and HypothesisAgent: ls20, ft09, vc33, cn04, r11l, 3 runs each
+- Claude Sonnet 5.5: the same 5 games, 2 runs each
+- 80 moves per run for every agent
 
-Raw move logs for the main experiment are in `../run-10/raw/`. The Sonnet check's
-raw logs were not included in the notebook download at the time; its per-run
-scores are in `per_run.csv`.
+Files: `summary.md` (all tables), `table_*.tex` (IEEE-ready tables), `figures/`,
+`llm_hypotheses.md` (what each LLM concluded), `per_run.csv` (one row per run).
