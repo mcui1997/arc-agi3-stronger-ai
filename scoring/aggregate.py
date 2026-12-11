@@ -566,7 +566,13 @@ def llm_examples(runs, per_game=3):
             for k in picks:
                 i, e = moves[k]
                 h = e["hypothesis"]
-                out += [f"**Move {i}: {e['action']}**",
+                active = e.get("hyps") or []
+                checks = e.get("hyp_checks") or {}
+                verdict = lambda v: "confirmed" if v else ("refuted" if v is False else "not checked")
+                out += [f"**Move {i}: {e['action']}**"
+                        + (f" (tested {e.get('test')}; active: "
+                           + ", ".join(f"{a['id']} {verdict(checks.get(a['id']))}" for a in active) + ")"
+                           if active else ""),
                         f"- W (rules): {h.get('W', '')}",
                         f"- G (goal): {h.get('G', '')}",
                         f"- P (prediction): {h.get('P', '')}",
