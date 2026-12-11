@@ -85,6 +85,8 @@ try:
             # AGENT_SEED makes repeat runs reproducible (random moves, probe clicks)
             self.seed = int(os.getenv("AGENT_SEED", "0") or 0)
             random.seed(self.seed)
+            self._first_grid = None   # game's starting grid (for figures)
+            self._last_grid = None    # grid before the final move (for figures)
 
         def is_done(self, frames, latest_frame):
             return latest_frame.state is GameState.WIN
@@ -97,10 +99,16 @@ try:
             """Extra top-level fields for the metrics file (subclasses override)."""
             return {"agent": type(self).__name__.lower(), "seed": self.seed,
                     "max_actions": self.MAX_ACTIONS,
-                    "game_label": os.getenv("GAME_LABEL", "")}
+                    "game_label": os.getenv("GAME_LABEL", ""),
+                    "first_grid": self._first_grid, "last_grid": self._last_grid}
 
         def choose_action(self, frames, latest_frame):
             sig = grid_signature(latest_frame.frame)
+            if latest_frame.frame:
+                grid = [list(row) for row in latest_frame.frame[-1]]
+                if self._first_grid is None:
+                    self._first_grid = grid
+                self._last_grid = grid
             # learn whether the previous action actually changed the world,
             # and backfill that effect onto the previous log entry
             if self._prev_action is not None and self._prev_action is not GameAction.RESET:

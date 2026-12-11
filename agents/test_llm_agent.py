@@ -103,6 +103,19 @@ def test_client_success():
     assert c.calls == 1
 
 
+def test_client_counts_tokens():
+    fake = FakeClient([])
+    def create(**kw):
+        msg = SimpleNamespace(content="ok")
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], model="m1",
+                               usage=SimpleNamespace(prompt_tokens=1200, completion_tokens=80))
+    fake.chat.completions.create = create
+    c = LLMClient(api_key="x", models=["m1"], min_interval=0, client=fake, sleep=lambda s: None)
+    c.complete("s", "u"); c.complete("s", "u")
+    assert (c.tokens_in, c.tokens_out) == (2400, 160)
+    assert c.stats()["tokens_in"] == 2400
+
+
 def test_client_rate_limit_then_ok():
     c, f = client([FakeAPIError(429, "PerMinute retry in 2s"), "ok"])
     assert c.complete("s", "u") == ("ok", "m1")

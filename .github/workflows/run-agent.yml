@@ -13,7 +13,7 @@ on:
     inputs:
       games:
         description: "Games to play, comma separated (blank = every game your key can access)"
-        default: "ls20,ft09,vc33"
+        default: "ls20,ft09,vc33,cn04,r11l"
       runs:
         description: "Repeat runs per game"
         default: "3"
@@ -130,7 +130,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 3          # keeps total LLM traffic inside free-tier rate limits
+      max-parallel: 5          # well inside Claude's rate limits; lower for free-tier providers
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
     env:
       ARC_MAX_ACTIONS: ${{ inputs.max_actions }}
@@ -208,6 +208,7 @@ jobs:
           OUTDIR=results/run-${{ github.run_number }}
           python scoring/aggregate.py raw "$OUTDIR" \
             provider=${{ inputs.provider }} max_actions=${{ inputs.max_actions }} \
+            "game_selection=requested: ${{ inputs.games }}" \
             arc_commit=${ARC_REF:0:7} \
             run_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           cp -r raw "$OUTDIR/raw"

@@ -39,7 +39,7 @@ PROVIDERS = {
     # response_format and ignores reasoning_effort; Claude 5 models think by default.
     "anthropic": {"base_url": "https://api.anthropic.com/v1/", "key_name": "ANTHROPIC_API_KEY",
                   "models": "claude-haiku-5-5",
-                  "min_interval": 1.5, "reasoning": None, "json_mode": False,
+                  "min_interval": 1.0, "reasoning": None, "json_mode": False,
                   "max_tokens": 8000},
     "mistral": {"base_url": "https://api.mistral.ai/v1", "key_name": "MISTRAL_API_KEY",
                 "models": "mistral-large-latest,mistral-medium-latest,mistral-small-latest",
@@ -260,6 +260,8 @@ class LLMClient:
         self.json_mode = json_mode
         self.max_tokens = max_tokens
         self.calls = 0
+        self.tokens_in = 0
+        self.tokens_out = 0
         self.errors = Counter()
         self.models_used = Counter()
         self.last_error = None
@@ -302,6 +304,9 @@ class LLMClient:
                     text = resp.choices[0].message.content or ""
                     # routers (e.g. openrouter/free) report the model that really answered
                     used = getattr(resp, "model", None) or model
+                    usage = getattr(resp, "usage", None)
+                    self.tokens_in += getattr(usage, "prompt_tokens", 0) or 0
+                    self.tokens_out += getattr(usage, "completion_tokens", 0) or 0
                     self.calls += 1
                     self.models_used[used] += 1
                     return text, used
@@ -334,7 +339,8 @@ class LLMClient:
         return None, None
 
     def stats(self):
-        return {"calls": self.calls, "errors": dict(self.errors),
+        return {"calls": self.calls, "tokens_in": self.tokens_in,
+                "tokens_out": self.tokens_out, "errors": dict(self.errors),
                 "models_used": dict(self.models_used),
                 "models_dropped": sorted(self.dead),
                 "models_exhausted": self.exhausted, "last_error": self.last_error}

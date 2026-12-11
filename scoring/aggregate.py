@@ -16,6 +16,8 @@ Writes to OUT_DIR:
     figures/fig_five_axis.png        mean score per axis per agent, with SD
     figures/fig_controls.png         sanity check: scoring of synthetic behaviors
     figures/fig_move_effect.png      share of moves that changed the grid, per game
+    figures/fig_games.png            starting grid of every game (ARC's own colors)
+    figures/games/<game>_start.png, <game>_end.png   single grids for slides
 """
 import csv
 import json
@@ -37,6 +39,15 @@ ORDER = ["Random", "LLM alone", "HypothesisAgent"]
 COLORS = {"Random": "#257de0", "LLM alone": "#f47230", "HypothesisAgent": "#00b894"}
 CONTROL_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 LLM_VALID_SHARE = 0.8   # an LLM run counts only if at least 80% of moves came from the LLM
+
+# List prices in USD per million tokens (input, output), from the provider's
+# pricing page in December 2026. Used only to report cost; update if prices change.
+PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50)}
+
+# ARC-AGI-3's own 16-color palette (from the arc_agi package's rendering.py)
+ARC_PALETTE = ["#FFFFFF", "#CCCCCC", "#999999", "#666666", "#333333", "#000000",
+               "#E53AA3", "#FF7BCC", "#F93C31", "#1E93FF", "#88D8F1", "#FFDC00",
+               "#FF851B", "#921231", "#4FCC30", "#A356D6"]
 
 
 # ------------------------------------------------------------------ loading
@@ -72,6 +83,9 @@ def load_runs(raw_dir):
                 "llm_share": share,
                 "llm_models": llm.get("models_used", {}),
                 "llm_invalid_replies": llm.get("invalid_replies", 0),
+                "llm_calls": llm.get("calls", 0),
+                "tokens_in": llm.get("tokens_in", 0), "tokens_out": llm.get("tokens_out", 0),
+                "first_grid": data.get("first_grid"), "last_grid": data.get("last_grid"),
                 "valid": agent != "LLM alone" or (share is not None and share >= LLM_VALID_SHARE),
                 "log": log, "path": path,
             })
@@ -120,7 +134,8 @@ def agent_table(runs):
 
 def write_csv(runs, path):
     cols = ["agent", "game", "game_id", "seed", "actions", "levels", "win_levels", "deaths",
-            *AXES, "passed", "classification", "llm_share", "llm_invalid_replies", "valid"]
+            *AXES, "passed", "classification", "llm_share", "llm_invalid_replies",
+            "llm_calls", "tokens_in", "tokens_out", "valid"]
     with open(path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -263,6 +278,64 @@ def fig_move_effect(runs, path):
     plt.close(fig)
 
 
+def run_cost(r):
+    """USD cost of one LLM run from its token counts, or None if price unknown."""
+    models = list(r["llm_models"])
+    if len(models) != 1 or models[0] not in PRICES_PER_MTOK:
+        return None
+    pin, pout = PRICES_PER_MTOK[models[0]]
+    return r["tokens_in"] / 1e6 * pin + r["tokens_out"] / 1e6 * pout
+
+
+def _draw_grid(ax, grid):
+    from matplotlib.colors import ListedColormap
+    import numpy as np
+    arr = np.array(grid, dtype=int).clip(0, 15)
+    ax.imshow(arr, cmap=ListedColormap(ARC_PALETTE), vmin=0, vmax=15, interpolation="nearest")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for side in ax.spines.values():
+        side.set_color("#9c9c9c")
+
+
+def game_grids(runs):
+    """One representative (first, last) grid pair per game, preferring the LLM run with the lowest seed."""
+    out = {}
+    pref = {"LLM alone": 0, "HypothesisAgent": 1, "Random": 2}
+    for r in sorted(runs, key=lambda r: (pref.get(r["agent"], 9), str(r["seed"]))):
+        if r["first_grid"] and r["game"] not in out:
+            out[r["game"]] = (r["first_grid"], r["last_grid"] or r["first_grid"], r)
+    return out
+
+
+def fig_games(grids, out_dir):
+    import matplotlib.pyplot as plt
+    if not grids:
+        return
+    os.makedirs(os.path.join(out_dir, "games"), exist_ok=True)
+    games = sorted(grids)
+    fig, axes = plt.subplots(1, len(games), figsize=(1.7 * len(games), 2.0), dpi=200)
+    axes = [axes] if len(games) == 1 else list(axes)
+    for ax, g in zip(axes, games):
+        _draw_grid(ax, grids[g][0])
+        ax.set_title(g, fontsize=9, color="#222222")
+    fig.suptitle("ARC-AGI-3 games used (starting grid, 64×64)", fontsize=10, x=0.01,
+                 ha="left", color="#222222")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out_dir, "fig_games.png"), bbox_inches="tight")
+    plt.close(fig)
+    for g in games:
+        first, last, r = grids[g]
+        for tag, grid in (("start", first), ("end", last)):
+            f, ax = plt.subplots(figsize=(3, 3), dpi=200)
+            _draw_grid(ax, grid)
+            ax.set_title(f"{g} ({tag}{'' if tag == 'start' else ', ' + r['agent']})",
+                         fontsize=9, color="#222222")
+            f.tight_layout()
+            f.savefig(os.path.join(out_dir, "games", f"{g}_{tag}.png"), bbox_inches="tight")
+            plt.close(f)
+
+
 # ------------------------------------------------------------------ LLM examples
 
 def llm_examples(runs, per_game=3):
@@ -325,7 +398,8 @@ def main():
     md = ["# Results: Stronger AI test on ARC-AGI-3", "",
           f"_Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}_", "",
           "## Setup", "",
-          f"- Games: {', '.join(games) or 'none'}",
+          f"- Games: {', '.join(games) or 'none'}"
+          + (f" ({meta['game_selection']})" if meta.get("game_selection") else ""),
           f"- Runs per game per agent: {len(seeds)} (seeds {', '.join(seeds)})",
           f"- Move cap per run: {meta.get('max_actions', '?')}",
           f"- LLM provider: {meta.get('provider', '?')}; models that answered: "
@@ -388,7 +462,25 @@ def main():
                       f"{'yes' if r['valid'] else 'no'} |")
         md.append("")
 
-    md += ["## Table 4: scoring sanity check (synthetic logs)", "",
+    if llm_runs:
+        costs = [run_cost(r) for r in llm_runs]
+        md += ["## Table 4: LLM usage and cost", "",
+               "Token counts as reported by the API. Cost uses list prices "
+               f"({', '.join(f'{m}: ${a:.2f} in / ${b:.2f} out per million tokens' for m, (a, b) in PRICES_PER_MTOK.items())}).", "",
+               "| Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |", "|---|---|---|---|---|---|"]
+        for r, c in sorted(zip(llm_runs, costs), key=lambda rc: (rc[0]["game"], str(rc[0]["seed"]))):
+            md.append(f"| {r['game']} | {r['seed']} | {r['llm_calls']} | {r['tokens_in']:,} | "
+                      f"{r['tokens_out']:,} | {'n/a' if c is None else f'{c:.4f}'} |")
+        known = [c for c in costs if c is not None]
+        tin, tout = sum(r["tokens_in"] for r in llm_runs), sum(r["tokens_out"] for r in llm_runs)
+        md.append(f"| **Total** | | {sum(r['llm_calls'] for r in llm_runs)} | {tin:,} | {tout:,} | "
+                  f"{sum(known):.2f} |" if known else f"| **Total** | | | {tin:,} | {tout:,} | n/a |")
+        if known:
+            md += ["", f"Mean cost per LLM run: ${st.mean(known):.4f}; per LLM call: "
+                       f"${sum(known) / max(1, sum(r['llm_calls'] for r in llm_runs)):.5f}."]
+        md.append("")
+
+    md += ["## Table 5: scoring sanity check (synthetic logs)", "",
            "Hand-built play logs with known behavior, scored by the same code. They show the "
            "scoring separates behaviors: only steady, varied, efficient progress is rated "
            "Stronger. These are synthetic, not ARC runs.", "",
@@ -400,7 +492,8 @@ def main():
     md += ["", "## Figures", "",
            "- `figures/fig_five_axis.png`: Table 1 as a chart",
            "- `figures/fig_move_effect.png`: Robustness by game",
-           "- `figures/fig_controls.png`: Table 4 as a chart", "",
+           "- `figures/fig_controls.png`: Table 5 as a chart",
+           "- `figures/fig_games.png`: starting grid of each game; single grids in `figures/games/`", "",
            "## Notes for the paper", "",
            "- Generalization is scored against the levels an agent actually reached "
            "(target = max(levels completed, 1)), so completing any level gives G = 1. "
@@ -423,6 +516,7 @@ def main():
         fig_five_axis(rows, os.path.join(out_dir, "figures", "fig_five_axis.png"), subtitle)
         fig_move_effect(runs, os.path.join(out_dir, "figures", "fig_move_effect.png"))
     fig_controls(ctrl, os.path.join(out_dir, "figures", "fig_controls.png"))
+    fig_games(game_grids(runs), os.path.join(out_dir, "figures"))
 
     print("\n".join(md[: md.index("## Table 2: by game")]))
     print(f"wrote {out_dir}/ ({len(runs)} run files)")
