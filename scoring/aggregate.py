@@ -34,15 +34,20 @@ from five_axis_scoring import THRESHOLD, score_five_axes
 AXES = ["G", "A_d", "A_u", "T", "R"]
 AXIS_NAMES = {"G": "Generalization", "A_d": "Adaptation", "A_u": "Autonomy",
               "T": "Transfer", "R": "Robustness"}
-LABELS = {"randombaseline": "Random", "llm": "LLM alone", "hypothesisagent": "HypothesisAgent"}
-ORDER = ["Random", "LLM alone", "HypothesisAgent"]
-COLORS = {"Random": "#257de0", "LLM alone": "#f47230", "HypothesisAgent": "#00b894"}
+LABELS = {"randombaseline": "Random", "llm": "LLM", "hypothesisagent": "HypothesisAgent"}
+# LLM runs are labeled by model, so different LLMs get their own rows
+MODEL_NAMES = {"claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5"}
+ORDER = ["Random", "Claude Haiku 5.5", "Claude Sonnet 5.5", "HypothesisAgent"]
+# fixed categorical order, validated for color-vision deficiency and normal-vision separation
+COLORS = {"Random": "#257de0", "Claude Haiku 5.5": "#f47230",
+          "Claude Sonnet 5.5": "#6a4ce2", "HypothesisAgent": "#00b894"}
+EXTRA_COLORS = ["#f2a600", "#ee7fac", "#008a17", "#ec4647"]
 CONTROL_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 LLM_VALID_SHARE = 0.8   # an LLM run counts only if at least 80% of moves came from the LLM
 
 # List prices in USD per million tokens (input, output), from the provider's
 # pricing page in December 2026. Used only to report cost; update if prices change.
-PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50)}
+PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00)}
 
 # ARC-AGI-3's own 16-color palette (from the arc_agi package's rendering.py)
 ARC_PALETTE = ["#FFFFFF", "#CCCCCC", "#999999", "#666666", "#333333", "#000000",
@@ -84,6 +89,10 @@ def load_runs(raw_dir):
                 continue
             log = data.get("log", [])
             agent = LABELS.get(data.get("agent", ""), data.get("agent", "?"))
+            is_llm = data.get("agent") == "llm"
+            if is_llm:
+                first_model = str((data.get("llm") or {}).get("model_list", "")).split(",")[0].strip()
+                agent = MODEL_NAMES.get(first_model, f"LLM ({first_model or '?'})")
             game_id = data.get("game_id") or data.get("game_label") or "?"
             score = score_five_axes(log, n_action_types=len(types[game_id.split("-")[0]]) or None)
             win_levels = max([e.get("win_levels", 0) or 0 for e in log] or [0])
@@ -91,7 +100,7 @@ def load_runs(raw_dir):
             moves = llm.get("llm_moves", 0) + llm.get("fallback_moves", 0)
             share = llm.get("llm_moves", 0) / moves if moves else None
             runs.append({
-                "agent": agent, "game": game_id.split("-")[0], "game_id": game_id,
+                "agent": agent, "is_llm": is_llm, "game": game_id.split("-")[0], "game_id": game_id,
                 "seed": data.get("seed", ""), "actions": len(log),
                 "levels": score["details"].get("final_levels", 0) if log else 0,
                 "win_levels": win_levels,
@@ -104,7 +113,7 @@ def load_runs(raw_dir):
                 "llm_calls": llm.get("calls", 0),
                 "tokens_in": llm.get("tokens_in", 0), "tokens_out": llm.get("tokens_out", 0),
                 "first_grid": data.get("first_grid"), "last_grid": data.get("last_grid"),
-                "valid": agent != "LLM alone" or (share is not None and share >= LLM_VALID_SHARE),
+                "valid": not is_llm or (share is not None and share >= LLM_VALID_SHARE),
                 "log": log, "path": path,
             })
     return runs
@@ -192,6 +201,10 @@ def latex_controls_table(ctrl):
 
 # ------------------------------------------------------------------ figures
 
+def _color(name, k):
+    return COLORS.get(name, EXTRA_COLORS[k % len(EXTRA_COLORS)])
+
+
 def _style(ax):
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
@@ -208,7 +221,7 @@ def _titles(ax, title, subtitle):
 
 
 def _legend(ax, ncol):
-    ax.legend(frameon=False, fontsize=8, ncol=min(ncol, 5), loc="upper center",
+    ax.legend(frameon=False, fontsize=8, ncol=min(ncol, 3), loc="upper center",
               bbox_to_anchor=(0.5, -0.12))
 
 
@@ -231,8 +244,10 @@ def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1)):
             ax.errorbar(pos, vals, yerr=[lo, hi], fmt="none", ecolor="#444444",
                         elinewidth=1, capsize=2, zorder=3)
         for p, v, h in zip(pos, vals, hi):
+            if v == 0:
+                continue                      # zero bars stay unlabeled (noted in the subtitle)
             ax.text(p, v + h + 0.02, f"{v:.2f}", ha="center", va="bottom",
-                    fontsize=7, color="#444444")
+                    fontsize=7 if n <= 3 else 6, color="#444444")
     ax.set_xticks(x)
     ax.set_xticklabels(groups)
     ax.set_ylim(*ylim)
@@ -243,12 +258,13 @@ def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1)):
 def fig_five_axis(rows, path, subtitle):
     import matplotlib.pyplot as plt
     rows = [r for r in rows if r["n"]]
-    series = [r["agent"] for r in rows]
+    names = [r["agent"] for r in rows]
+    series = [f"{r['agent']} (n={r['n']})" for r in rows]
     groups = [AXIS_NAMES[a] for a in AXES]
-    values = {r["agent"]: [r[a][0] or 0.0 for a in AXES] for r in rows}
-    errors = {r["agent"]: [r[a][1] or 0.0 for a in AXES] for r in rows}
-    fig, ax = plt.subplots(figsize=(7.2, 3.4), dpi=200)
-    grouped_bars(ax, groups, series, values, errors, [COLORS.get(s, "#6a4ce2") for s in series])
+    values = {f"{r['agent']} (n={r['n']})": [r[a][0] or 0.0 for a in AXES] for r in rows}
+    errors = {f"{r['agent']} (n={r['n']})": [r[a][1] or 0.0 for a in AXES] for r in rows}
+    fig, ax = plt.subplots(figsize=(7.2 if len(series) <= 3 else 8.6, 3.6), dpi=200)
+    grouped_bars(ax, groups, series, values, errors, [_color(s, k) for k, s in enumerate(names)])
     _style(ax)
     ax.set_ylabel("score (mean ± SD)", fontsize=9, color="#444444")
     _titles(ax, "Five-axis scores on ARC-AGI-3", subtitle)
@@ -289,10 +305,13 @@ def fig_move_effect(runs, path):
             errs.append(s or 0.0)
         values[a], errors[a] = vals, errs
     fig, ax = plt.subplots(figsize=(max(4.5, 1.8 * len(games) + 1.5), 3.2), dpi=200)
-    grouped_bars(ax, games, series, values, errors, [COLORS.get(s, "#6a4ce2") for s in series])
+    grouped_bars(ax, games, series, values, errors, [_color(s, k) for k, s in enumerate(series)])
     _style(ax)
     ax.set_ylabel("moves that changed the grid", fontsize=9, color="#444444")
-    _titles(ax, "Robustness by game", "share of moves that changed the grid (mean ± SD)")
+    missing = any(not any(r["agent"] == a and r["game"] == g and r["valid"] for r in runs)
+                  for a in series for g in games)
+    _titles(ax, "Robustness by game", "share of moves that changed the grid (mean ± SD)"
+            + ("; an empty slot means that agent was not run on that game" if missing else ""))
     _legend(ax, len(series) + 1)
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
@@ -322,8 +341,7 @@ def _draw_grid(ax, grid):
 def game_grids(runs):
     """One representative (first, last) grid pair per game, preferring the LLM run with the lowest seed."""
     out = {}
-    pref = {"LLM alone": 0, "HypothesisAgent": 1, "Random": 2}
-    for r in sorted(runs, key=lambda r: (pref.get(r["agent"], 9), str(r["seed"]))):
+    for r in sorted(runs, key=lambda r: (not r["is_llm"], r["agent"], str(r["seed"]))):
         if r["first_grid"] and r["game"] not in out:
             out[r["game"]] = (r["first_grid"], r["last_grid"] or r["first_grid"], r)
     return out
@@ -360,47 +378,48 @@ def fig_games(grids, out_dir):
 # ------------------------------------------------------------------ LLM examples
 
 def llm_examples(runs, per_game=3):
-    out = ["# What the LLM thought: example hypotheses",
-           "",
+    out = ["# What the LLMs thought: example hypotheses", "",
            "Each LLM move records H = (W, G, P, C): World rules, Goal, Prediction for the",
-           "move, Confidence. Examples are the first, middle and last LLM move of one run",
-           "per game, unedited.", ""]
-    by_game = defaultdict(list)
+           "move, Confidence. Examples are the first, middle and last move of one run per",
+           "game, unedited.", ""]
+    by_model = defaultdict(lambda: defaultdict(list))
     for r in runs:
-        if r["agent"] == "LLM alone" and r["valid"]:
-            by_game[r["game"]].append(r)
-    if not by_game:
+        if r["is_llm"] and r["valid"]:
+            by_model[r["agent"]][r["game"]].append(r)
+    if not by_model:
         out.append("_No valid LLM runs._")
-    finals = []
-    for rs in by_game.values():
-        for r in rs:
-            hs = [e["hypothesis"] for e in r["log"] if e.get("hypothesis")]
-            if hs:
-                finals.append(hs[-1])
-    if finals:
-        unknown = sum(1 for h in finals if str(h.get("G", "")).strip().lower().startswith("unknown"))
-        confs = [h.get("C") for h in finals if isinstance(h.get("C"), (int, float))]
-        out += ["## Across all LLM runs", "",
-                f"- Final hypothesis states the goal as unknown in {unknown} of {len(finals)} runs."]
-        if confs:
-            out.append(f"- Final confidence ranges from {min(confs)} to {max(confs)} "
-                       f"(mean {st.mean(confs):.2f}).")
-        out.append("")
-    for game in sorted(by_game):
-        r = sorted(by_game[game], key=lambda r: str(r["seed"]))[0]
-        moves = [(i, e) for i, e in enumerate(r["log"], 1) if e.get("hypothesis")]
-        if not moves:
-            continue
-        picks = sorted({0, len(moves) // 2, len(moves) - 1})[:per_game]
-        out += [f"## {game} (seed {r['seed']}, levels completed {r['levels']})", ""]
-        for k in picks:
-            i, e = moves[k]
-            h = e["hypothesis"]
-            out += [f"**Move {i}: {e['action']}** ({e.get('model', '')})",
-                    f"- W (rules): {h.get('W', '')}",
-                    f"- G (goal): {h.get('G', '')}",
-                    f"- P (prediction): {h.get('P', '')}",
-                    f"- C (confidence): {h.get('C', '')}", ""]
+    models = [m for m in ORDER if m in by_model] + sorted(set(by_model) - set(ORDER))
+    for model in models:
+        finals = []
+        for rs in by_model[model].values():
+            for r in rs:
+                hs = [e["hypothesis"] for e in r["log"] if e.get("hypothesis")]
+                if hs:
+                    finals.append(hs[-1])
+        out += [f"# {model}", ""]
+        if finals:
+            unknown = sum(1 for h in finals if str(h.get("G", "")).strip().lower().startswith("unknown"))
+            confs = [h.get("C") for h in finals if isinstance(h.get("C"), (int, float))]
+            out.append(f"- Final hypothesis states the goal as unknown in {unknown} of {len(finals)} runs.")
+            if confs:
+                out.append(f"- Final confidence ranges from {min(confs)} to {max(confs)} "
+                           f"(mean {st.mean(confs):.2f}).")
+            out.append("")
+        for game in sorted(by_model[model]):
+            r = sorted(by_model[model][game], key=lambda r: str(r["seed"]))[0]
+            moves = [(i, e) for i, e in enumerate(r["log"], 1) if e.get("hypothesis")]
+            if not moves:
+                continue
+            picks = sorted({0, len(moves) // 2, len(moves) - 1})[:per_game]
+            out += [f"## {model}: {game} (seed {r['seed']}, levels completed {r['levels']})", ""]
+            for k in picks:
+                i, e = moves[k]
+                h = e["hypothesis"]
+                out += [f"**Move {i}: {e['action']}**",
+                        f"- W (rules): {h.get('W', '')}",
+                        f"- G (goal): {h.get('G', '')}",
+                        f"- P (prediction): {h.get('P', '')}",
+                        f"- C (confidence): {h.get('C', '')}", ""]
     return "\n".join(out)
 
 
@@ -425,14 +444,14 @@ def main():
     types = action_types_by_game(raw_dir)
     one_action = sorted(g for g in games if len(types.get(g, ())) == 1)
     multi_action = sorted(g for g in games if len(types.get(g, ())) > 1)
-    llm_runs = [r for r in runs if r["agent"] == "LLM alone"]
+    llm_runs = [r for r in runs if r["is_llm"]]
     models = Counter()
     for r in llm_runs:
         models.update(r["llm_models"])
     max_actions = sorted({r["actions"] for r in runs})
-    subtitle = (f"{len(games)} game(s) × {len(seeds)} run(s), up to {meta.get('max_actions', '?')} "
-                f"moves each; LLM: {meta.get('provider', '?')}"
-                + (f". Autonomy over {', '.join(multi_action)} only" if one_action else ""))
+    subtitle = (f"{len(games)} games, up to {meta.get('max_actions', '?')} moves per run, n = runs per agent"
+                + (f"; Autonomy over {', '.join(multi_action)} only" if one_action else "")
+                + "; unlabeled bars are 0")
 
     # ---- summary.md
     md = ["# Results: Stronger AI test on ARC-AGI-3", "",
@@ -501,10 +520,10 @@ def main():
                "A run counts as an LLM-alone result only if at least "
                f"{int(LLM_VALID_SHARE * 100)}% of its moves were chosen by the LLM "
                "(the rest are fallback moves when the API did not answer).", "",
-               "| Game | Seed | Moves from LLM | Invalid replies | Counted |", "|---|---|---|---|---|"]
-        for r in sorted(llm_runs, key=lambda r: (r["game"], str(r["seed"]))):
+               "| Model | Game | Seed | Moves from LLM | Invalid replies | Counted |", "|---|---|---|---|---|---|"]
+        for r in sorted(llm_runs, key=lambda r: (r["agent"], r["game"], str(r["seed"]))):
             share = "n/a" if r["llm_share"] is None else f"{r['llm_share'] * 100:.0f}%"
-            md.append(f"| {r['game']} | {r['seed']} | {share} | {r['llm_invalid_replies']} | "
+            md.append(f"| {r['agent']} | {r['game']} | {r['seed']} | {share} | {r['llm_invalid_replies']} | "
                       f"{'yes' if r['valid'] else 'no'} |")
         md.append("")
 
@@ -513,17 +532,19 @@ def main():
         md += ["## Table 4: LLM usage and cost", "",
                "Token counts as reported by the API. Cost uses list prices "
                f"({', '.join(f'{m}: ${a:.2f} in / ${b:.2f} out per million tokens' for m, (a, b) in PRICES_PER_MTOK.items())}).", "",
-               "| Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |", "|---|---|---|---|---|---|"]
-        for r, c in sorted(zip(llm_runs, costs), key=lambda rc: (rc[0]["game"], str(rc[0]["seed"]))):
-            md.append(f"| {r['game']} | {r['seed']} | {r['llm_calls']} | {r['tokens_in']:,} | "
+               "| Model | Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |", "|---|---|---|---|---|---|---|"]
+        for r, c in sorted(zip(llm_runs, costs), key=lambda rc: (rc[0]["agent"], rc[0]["game"], str(rc[0]["seed"]))):
+            md.append(f"| {r['agent']} | {r['game']} | {r['seed']} | {r['llm_calls']} | {r['tokens_in']:,} | "
                       f"{r['tokens_out']:,} | {'n/a' if c is None else f'{c:.4f}'} |")
         known = [c for c in costs if c is not None]
         tin, tout = sum(r["tokens_in"] for r in llm_runs), sum(r["tokens_out"] for r in llm_runs)
-        md.append(f"| **Total** | | {sum(r['llm_calls'] for r in llm_runs)} | {tin:,} | {tout:,} | "
-                  f"{sum(known):.2f} |" if known else f"| **Total** | | | {tin:,} | {tout:,} | n/a |")
-        if known:
-            md += ["", f"Mean cost per LLM run: ${st.mean(known):.4f}; per LLM call: "
-                       f"${sum(known) / max(1, sum(r['llm_calls'] for r in llm_runs)):.5f}."]
+        md.append(f"| **Total** | | | {sum(r['llm_calls'] for r in llm_runs)} | {tin:,} | {tout:,} | "
+                  f"{sum(known):.2f} |" if known else f"| **Total** | | | | {tin:,} | {tout:,} | n/a |")
+        md.append("")
+        for model in sorted({r["agent"] for r in llm_runs}):
+            mc = [c for r, c in zip(llm_runs, costs) if r["agent"] == model and c is not None]
+            if mc:
+                md.append(f"- {model}: {len(mc)} runs, ${sum(mc):.2f} total, ${st.mean(mc):.3f} per run.")
         md.append("")
 
     md += ["## Table 5: scoring sanity check (synthetic logs)", "",

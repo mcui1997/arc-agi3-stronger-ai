@@ -8,16 +8,17 @@ Michael Cui, Molly Pate · advisor: Lanier Watkins
 - **Final results:** [`results/run-10/summary.md`](results/run-10/summary.md)
   (tables), [`results/run-10/figures/`](results/run-10/figures) (figures),
   [`results/run-10/table_agents.tex`](results/run-10/table_agents.tex) (IEEE table).
-- **Colab:** [open the notebook](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
-  Sections 1 to 3 show the final results with no keys; sections 4 to 7 rerun the
-  experiment with your own keys.
+- **Colab (final notebook):** [open it](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
+  It loads the main experiment from this repo, plays the Claude Sonnet 5.5 runs,
+  and builds the final combined tables and figures. Needs `ARC_API_KEY` and
+  `ANTHROPIC_API_KEY` in Colab Secrets.
 
 ## Headline result (run 10)
 
 5 ARC-AGI-3 games (ls20, ft09, vc33, cn04, r11l) × 3 runs × 3 agents, 80 moves
 each, Claude Haiku 5.5 as the LLM. 45 runs, all valid; total LLM cost $0.65.
 
-- **LLM alone** (Claude Haiku 5.5, no search): Weak in 15 of 15 runs, 0 levels
+- **Claude Haiku 5.5** (LLM alone, no search): Weak in 15 of 15 runs, 0 levels
   completed. It changed the grid on more of its moves than the random agent did
   in cn04 and ft09, but never worked out a goal: in 13 of 15 runs its final
   hypothesis still begins "Goal: unknown", and its final confidence is 0.15 to 0.4.
@@ -41,7 +42,7 @@ each, Claude Haiku 5.5 as the LLM. 45 runs, all valid; total LLM cost $0.65.
 | `scoring/compare.py`, `scoring/run_scoring.py` | Quick comparison of a few runs; score a single run. |
 | `scoring/test_five_axis.py` | Offline tests for the scoring. |
 | `results/run-N/` | Output of an experiment run, including `raw/` (every move log), so all tables and figures can be rebuilt without replaying games. |
-| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Colab version: view the final results, or rerun with your keys. |
+| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Final notebook: main experiment from the repo plus live Sonnet runs, combined into the final tables and figures. |
 | `paper/main.tex` | The IEEE paper (compiles in Overleaf). |
 | `.github/workflows/run-agent.yml` | The experiment: one click runs every game and repeat in parallel and commits the results. |
 

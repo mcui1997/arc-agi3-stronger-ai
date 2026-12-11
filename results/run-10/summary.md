@@ -1,6 +1,6 @@
 # Results: Stronger AI test on ARC-AGI-3
 
-_Generated 2026-12-11 06:36 UTC_
+_Generated 2026-12-11 06:46 UTC_
 
 ## Setup
 
@@ -17,7 +17,7 @@ _Generated 2026-12-11 06:36 UTC_
 ## Headline
 
 - **Random**: Weak in 15 of 15; levels completed per run 0.00 ± 0.00; runs completing at least one level: 0 of 15.
-- **LLM alone**: Weak in 15 of 15; levels completed per run 0.00 ± 0.00; runs completing at least one level: 0 of 15.
+- **Claude Haiku 5.5**: Weak in 15 of 15; levels completed per run 0.00 ± 0.00; runs completing at least one level: 0 of 15.
 - **HypothesisAgent**: Weak in 15 of 15; levels completed per run 0.07 ± 0.26; runs completing at least one level: 1 of 15.
 
 ## Table 1: five-axis scores (mean ± SD over runs)
@@ -25,7 +25,7 @@ _Generated 2026-12-11 06:36 UTC_
 | Agent | Runs | Generalization | Adaptation | Autonomy | Transfer | Robustness | Levels | Verdicts |
 |---|---|---|---|---|---|---|---|---|
 | Random | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.99 ± 0.01 | 0.00 ± 0.00 | 0.73 ± 0.37 | 0.00 ± 0.00 | Weak 15 |
-| LLM alone | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.98 ± 0.02 | 0.00 ± 0.00 | 0.79 ± 0.34 | 0.00 ± 0.00 | Weak 15 |
+| Claude Haiku 5.5 | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.98 ± 0.02 | 0.00 ± 0.00 | 0.79 ± 0.34 | 0.00 ± 0.00 | Weak 15 |
 | HypothesisAgent | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 1.00 ± 0.00 | 0.00 ± 0.00 | 0.76 ± 0.37 | 0.07 ± 0.26 | Weak 15 |
 
 ## Table 2: by game
@@ -33,67 +33,67 @@ _Generated 2026-12-11 06:36 UTC_
 | Game | Agent | Runs | Levels (mean) | Total levels | Robustness (mean) | Verdicts |
 |---|---|---|---|---|---|---|
 | cn04 | Random | 3 | 0.00 | 6 | 0.64 | Weak 3 |
-| cn04 | LLM alone | 3 | 0.00 | 6 | 0.88 | Weak 3 |
+| cn04 | Claude Haiku 5.5 | 3 | 0.00 | 6 | 0.88 | Weak 3 |
 | cn04 | HypothesisAgent | 3 | 0.00 | 6 | 0.79 | Weak 3 |
 | ft09 | Random | 3 | 0.00 | 6 | 0.07 | Weak 3 |
-| ft09 | LLM alone | 3 | 0.00 | 6 | 0.16 | Weak 3 |
+| ft09 | Claude Haiku 5.5 | 3 | 0.00 | 6 | 0.16 | Weak 3 |
 | ft09 | HypothesisAgent | 3 | 0.00 | 6 | 0.06 | Weak 3 |
 | ls20 | Random | 3 | 0.00 | 7 | 0.99 | Weak 3 |
-| ls20 | LLM alone | 3 | 0.00 | 7 | 0.99 | Weak 3 |
+| ls20 | Claude Haiku 5.5 | 3 | 0.00 | 7 | 0.99 | Weak 3 |
 | ls20 | HypothesisAgent | 3 | 0.00 | 7 | 0.99 | Weak 3 |
 | r11l | Random | 3 | 0.00 | 6 | 0.97 | Weak 3 |
-| r11l | LLM alone | 3 | 0.00 | 6 | 0.97 | Weak 3 |
+| r11l | Claude Haiku 5.5 | 3 | 0.00 | 6 | 0.97 | Weak 3 |
 | r11l | HypothesisAgent | 3 | 0.33 | 6 | 0.97 | Weak 3 |
 | vc33 | Random | 3 | 0.00 | 7 | 0.97 | Weak 3 |
-| vc33 | LLM alone | 3 | 0.00 | 7 | 0.97 | Weak 3 |
+| vc33 | Claude Haiku 5.5 | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 | vc33 | HypothesisAgent | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 
 ## Table 3: LLM run integrity
 
 A run counts as an LLM-alone result only if at least 80% of its moves were chosen by the LLM (the rest are fallback moves when the API did not answer).
 
-| Game | Seed | Moves from LLM | Invalid replies | Counted |
-|---|---|---|---|---|
-| cn04 | 1 | 100% | 0 | yes |
-| cn04 | 2 | 100% | 0 | yes |
-| cn04 | 3 | 100% | 0 | yes |
-| ft09 | 1 | 100% | 0 | yes |
-| ft09 | 2 | 100% | 0 | yes |
-| ft09 | 3 | 100% | 0 | yes |
-| ls20 | 1 | 100% | 0 | yes |
-| ls20 | 2 | 100% | 0 | yes |
-| ls20 | 3 | 100% | 0 | yes |
-| r11l | 1 | 100% | 0 | yes |
-| r11l | 2 | 99% | 1 | yes |
-| r11l | 3 | 100% | 0 | yes |
-| vc33 | 1 | 100% | 0 | yes |
-| vc33 | 2 | 100% | 0 | yes |
-| vc33 | 3 | 100% | 0 | yes |
+| Model | Game | Seed | Moves from LLM | Invalid replies | Counted |
+|---|---|---|---|---|---|
+| Claude Haiku 5.5 | cn04 | 1 | 100% | 0 | yes |
+| Claude Haiku 5.5 | cn04 | 2 | 100% | 0 | yes |
+| Claude Haiku 5.5 | cn04 | 3 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ft09 | 1 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ft09 | 2 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ft09 | 3 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ls20 | 1 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ls20 | 2 | 100% | 0 | yes |
+| Claude Haiku 5.5 | ls20 | 3 | 100% | 0 | yes |
+| Claude Haiku 5.5 | r11l | 1 | 100% | 0 | yes |
+| Claude Haiku 5.5 | r11l | 2 | 99% | 1 | yes |
+| Claude Haiku 5.5 | r11l | 3 | 100% | 0 | yes |
+| Claude Haiku 5.5 | vc33 | 1 | 100% | 0 | yes |
+| Claude Haiku 5.5 | vc33 | 2 | 100% | 0 | yes |
+| Claude Haiku 5.5 | vc33 | 3 | 100% | 0 | yes |
 
 ## Table 4: LLM usage and cost
 
-Token counts as reported by the API. Cost uses list prices (claude-haiku-5-5: $0.10 in / $0.50 out per million tokens).
+Token counts as reported by the API. Cost uses list prices (claude-haiku-5-5: $0.10 in / $0.50 out per million tokens, claude-sonnet-5-5: $2.00 in / $10.00 out per million tokens).
 
-| Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |
-|---|---|---|---|---|---|
-| cn04 | 1 | 80 | 417,776 | 21,026 | 0.0523 |
-| cn04 | 2 | 80 | 415,616 | 33,745 | 0.0584 |
-| cn04 | 3 | 80 | 417,797 | 20,629 | 0.0521 |
-| ft09 | 1 | 81 | 201,040 | 44,649 | 0.0424 |
-| ft09 | 2 | 81 | 201,421 | 46,202 | 0.0432 |
-| ft09 | 3 | 81 | 199,545 | 41,090 | 0.0405 |
-| ls20 | 1 | 81 | 215,153 | 27,269 | 0.0351 |
-| ls20 | 2 | 81 | 214,622 | 27,448 | 0.0352 |
-| ls20 | 3 | 81 | 214,807 | 27,059 | 0.0350 |
-| r11l | 1 | 80 | 209,879 | 40,694 | 0.0413 |
-| r11l | 2 | 80 | 210,068 | 39,875 | 0.0409 |
-| r11l | 3 | 80 | 210,333 | 43,478 | 0.0428 |
-| vc33 | 1 | 80 | 209,792 | 42,934 | 0.0424 |
-| vc33 | 2 | 80 | 209,510 | 43,779 | 0.0428 |
-| vc33 | 3 | 80 | 209,559 | 43,367 | 0.0426 |
-| **Total** | | 1206 | 3,756,918 | 543,244 | 0.65 |
+| Model | Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |
+|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 | cn04 | 1 | 80 | 417,776 | 21,026 | 0.0523 |
+| Claude Haiku 5.5 | cn04 | 2 | 80 | 415,616 | 33,745 | 0.0584 |
+| Claude Haiku 5.5 | cn04 | 3 | 80 | 417,797 | 20,629 | 0.0521 |
+| Claude Haiku 5.5 | ft09 | 1 | 81 | 201,040 | 44,649 | 0.0424 |
+| Claude Haiku 5.5 | ft09 | 2 | 81 | 201,421 | 46,202 | 0.0432 |
+| Claude Haiku 5.5 | ft09 | 3 | 81 | 199,545 | 41,090 | 0.0405 |
+| Claude Haiku 5.5 | ls20 | 1 | 81 | 215,153 | 27,269 | 0.0351 |
+| Claude Haiku 5.5 | ls20 | 2 | 81 | 214,622 | 27,448 | 0.0352 |
+| Claude Haiku 5.5 | ls20 | 3 | 81 | 214,807 | 27,059 | 0.0350 |
+| Claude Haiku 5.5 | r11l | 1 | 80 | 209,879 | 40,694 | 0.0413 |
+| Claude Haiku 5.5 | r11l | 2 | 80 | 210,068 | 39,875 | 0.0409 |
+| Claude Haiku 5.5 | r11l | 3 | 80 | 210,333 | 43,478 | 0.0428 |
+| Claude Haiku 5.5 | vc33 | 1 | 80 | 209,792 | 42,934 | 0.0424 |
+| Claude Haiku 5.5 | vc33 | 2 | 80 | 209,510 | 43,779 | 0.0428 |
+| Claude Haiku 5.5 | vc33 | 3 | 80 | 209,559 | 43,367 | 0.0426 |
+| **Total** | | | 1206 | 3,756,918 | 543,244 | 0.65 |
 
-Mean cost per LLM run: $0.0432; per LLM call: $0.00054.
+- Claude Haiku 5.5: 15 runs, $0.65 total, $0.043 per run.
 
 ## Table 5: scoring sanity check (synthetic logs)
 
