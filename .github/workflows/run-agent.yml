@@ -23,8 +23,8 @@ on:
       provider:
         description: "LLM provider"
         type: choice
-        default: mistral
-        options: [mistral, gemini, nvidia, groq, openrouter, openai]
+        default: anthropic
+        options: [anthropic, mistral, gemini, nvidia, groq, openrouter, openai]
       models:
         description: "LLM models to try, in order (blank = provider default)"
         default: ""
@@ -43,6 +43,7 @@ env:
   ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
   LLM_PROVIDER: ${{ inputs.provider }}
   LLM_MODELS: ${{ inputs.models }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -112,7 +113,8 @@ jobs:
               summary.write(f"- LLM check: **{p['key_name']} is not set**\n"); sys.exit(1)
           models = (os.environ.get("LLM_MODELS") or p["models"]).split(",")
           c = LLMClient(key, p["base_url"], models, min_interval=0,
-                        reasoning=p["reasoning"], json_mode=p["json_mode"])
+                        reasoning=p["reasoning"], json_mode=p["json_mode"],
+                        max_tokens=p.get("max_tokens"))
           text, model = c.complete('Reply with the JSON object {"ok": true}.', "ping")
           if not text:
               print(f"::error::LLM check failed: {c.last_error}")

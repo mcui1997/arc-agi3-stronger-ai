@@ -11,7 +11,7 @@ There is no search and no planning beyond what the LLM does in its head. That
 is the point: it is the "LLM alone" arm of the experiment.
 
 Provider: any OpenAI-compatible endpoint, chosen with LLM_PROVIDER (default
-"mistral"; presets in PROVIDERS below). Each setting can be overridden:
+"anthropic", i.e. Claude; presets in PROVIDERS below). Each setting can be overridden:
     LLM_API_KEY        the key; defaults to the preset's own secret name
                        (e.g. MISTRAL_API_KEY). From a secret, never in code.
     LLM_BASE_URL       endpoint
@@ -35,6 +35,12 @@ from collections import Counter
 #   reasoning: value for reasoning_effort, or None to not send it
 #   json_mode: ask the API for a JSON object reply (fewer unusable replies)
 PROVIDERS = {
+    # Claude via Anthropic's OpenAI-compatible endpoint. It rejects json_object
+    # response_format and ignores reasoning_effort; Claude 5 models think by default.
+    "anthropic": {"base_url": "https://api.anthropic.com/v1/", "key_name": "ANTHROPIC_API_KEY",
+                  "models": "claude-haiku-5-5",
+                  "min_interval": 1.5, "reasoning": None, "json_mode": False,
+                  "max_tokens": 8000},
     "mistral": {"base_url": "https://api.mistral.ai/v1", "key_name": "MISTRAL_API_KEY",
                 "models": "mistral-large-latest,mistral-medium-latest,mistral-small-latest",
                 "min_interval": 2.5, "reasoning": None, "json_mode": True},
@@ -55,7 +61,7 @@ PROVIDERS = {
                "models": "gpt-4o-mini",
                "min_interval": 1, "reasoning": None, "json_mode": True},
 }
-DEFAULT_PROVIDER = "mistral"
+DEFAULT_PROVIDER = "anthropic"
 DEFAULT_BASE_URL = PROVIDERS["gemini"]["base_url"]
 # Flash-Lite first: it is the high-volume model, and gemini-3.5-flash's free
 # daily quota (about 20 requests, observed) cannot cover a 40-move game alone.
@@ -210,8 +216,8 @@ def classify_error(exc):
     status = getattr(exc, "status_code", None)
     body = getattr(exc, "body", None)
     msg = (str(exc) + " " + (json.dumps(body) if body is not None else "")).lower()
-    if "api key not valid" in msg or "api_key_invalid" in msg or status == 401:
-        return "fatal"
+    if "api key not valid" in msg or "api_key_invalid" in msg or status in (401, 402):
+        return "fatal"                   # bad key, or billing (no plan / out of credits)
     if status == 429 or "resource_exhausted" in msg or "quota" in msg:
         if re.search(r"limit:\s*0\b", msg):
             return "skip_model"          # model has no free quota on this account
@@ -239,7 +245,7 @@ class LLMClient:
     def __init__(self, api_key, base_url=DEFAULT_BASE_URL, models=None,
                  min_interval=10.0, max_retries=2, client=None,
                  sleep=time.sleep, clock=time.monotonic,
-                 reasoning="low", json_mode=False):
+                 reasoning="low", json_mode=False, max_tokens=None):
         if client is None:
             from openai import OpenAI
             client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=60)
@@ -252,6 +258,7 @@ class LLMClient:
         self._last = None
         self.reasoning = reasoning           # None = do not send reasoning_effort
         self.json_mode = json_mode
+        self.max_tokens = max_tokens
         self.calls = 0
         self.errors = Counter()
         self.models_used = Counter()
@@ -288,6 +295,8 @@ class LLMClient:
                     kwargs["reasoning_effort"] = self.reasoning   # keep thinking short and fast
                 if self.json_mode:
                     kwargs["response_format"] = {"type": "json_object"}
+                if self.max_tokens:
+                    kwargs["max_tokens"] = self.max_tokens
                 try:
                     resp = self.client.chat.completions.create(**kwargs)
                     text = resp.choices[0].message.content or ""
@@ -352,6 +361,7 @@ try:
                 models=self.model_list.split(","),
                 min_interval=float(os.getenv("LLM_MIN_INTERVAL") or preset["min_interval"]),
                 reasoning=preset["reasoning"], json_mode=preset["json_mode"],
+                max_tokens=preset.get("max_tokens"),
             ) if key else None
             print(f"[llm] provider={self.provider} models={self.model_list}", flush=True)
             if self.llm is None:

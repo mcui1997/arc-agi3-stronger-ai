@@ -93,6 +93,7 @@ def test_classify():
     assert classify_error(FakeAPIError(422, "response_format not permitted")) == "bad_param"
     assert classify_error(FakeAPIError(429, "Requests rate limit exceeded")) == "rate_limit"
     assert classify_error(FakeAPIError(401, "Unauthorized")) == "fatal"
+    assert classify_error(FakeAPIError(402, "You need a subscription to access this API.")) == "fatal"
     assert classify_error(FakeAPIError(500, "internal")) == "transient"
 
 
@@ -133,7 +134,8 @@ def test_client_json_mode_dropped_if_rejected():
 
 def test_presets_complete():
     from llm_agent import PROVIDERS, DEFAULT_PROVIDER
-    assert DEFAULT_PROVIDER == "mistral"
+    assert DEFAULT_PROVIDER == "anthropic"
+    assert PROVIDERS["anthropic"]["json_mode"] is False
     for name, p in PROVIDERS.items():
         assert {"base_url", "key_name", "models", "min_interval", "reasoning", "json_mode"} <= set(p), name
 
