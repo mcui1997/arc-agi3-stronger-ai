@@ -10,15 +10,17 @@ its reasoning is visible and comparable with Group 2's quantum search.
 There is no search and no planning beyond what the LLM does in its head. That
 is the point: it is the "LLM alone" arm of the experiment.
 
-Provider: any OpenAI-compatible endpoint. Defaults to Google Gemini's free tier.
-    LLM_API_KEY or GEMINI_API_KEY   the key (from a GitHub secret, never in code)
-    LLM_BASE_URL                    endpoint (default: Gemini's OpenAI endpoint)
-    LLM_MODELS                      comma list, tried in order (default below)
-    LLM_MIN_INTERVAL                seconds between calls (default 10, free tier)
+Provider: any OpenAI-compatible endpoint, chosen with LLM_PROVIDER (default
+"mistral"; presets in PROVIDERS below). Each setting can be overridden:
+    LLM_API_KEY        the key; defaults to the preset's own secret name
+                       (e.g. MISTRAL_API_KEY). From a secret, never in code.
+    LLM_BASE_URL       endpoint
+    LLM_MODELS         comma list, tried in order
+    LLM_MIN_INTERVAL   seconds between calls (keeps inside free-tier limits)
 
-If a model's daily free quota runs out, the agent moves to the next model in the
-list. If no model answers, it falls back to a simple heuristic move and records
-that, so the results never overstate what the LLM did.
+If a model runs out of quota, the agent moves to the next model in the list. If
+no model answers, it falls back to a simple heuristic move and records that, so
+the results never overstate what the LLM did.
 
 The helpers at the top are pure (no network, no ARC imports) so they can be
 unit tested offline.
@@ -29,7 +31,32 @@ import re
 import time
 from collections import Counter
 
-DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+# Provider presets, shared by the GitHub workflow and the Colab notebook.
+#   reasoning: value for reasoning_effort, or None to not send it
+#   json_mode: ask the API for a JSON object reply (fewer unusable replies)
+PROVIDERS = {
+    "mistral": {"base_url": "https://api.mistral.ai/v1", "key_name": "MISTRAL_API_KEY",
+                "models": "mistral-large-latest,mistral-medium-latest,mistral-small-latest",
+                "min_interval": 2.5, "reasoning": None, "json_mode": True},
+    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+               "key_name": "GEMINI_API_KEY",
+               "models": "gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash,gemini-3.5-flash",
+               "min_interval": 10, "reasoning": "low", "json_mode": False},
+    "nvidia": {"base_url": "https://integrate.api.nvidia.com/v1", "key_name": "NVIDIA_API_KEY",
+               "models": "meta/llama-3.3-70b-instruct",
+               "min_interval": 2, "reasoning": None, "json_mode": False},
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_name": "GROQ_API_KEY",
+             "models": "openai/gpt-oss-120b,llama-3.3-70b-versatile",
+             "min_interval": 3, "reasoning": None, "json_mode": True},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_name": "OPENROUTER_API_KEY",
+                   "models": "openrouter/free",
+                   "min_interval": 4, "reasoning": None, "json_mode": False},
+    "openai": {"base_url": "https://api.openai.com/v1", "key_name": "OPENAI_API_KEY",
+               "models": "gpt-4o-mini",
+               "min_interval": 1, "reasoning": None, "json_mode": True},
+}
+DEFAULT_PROVIDER = "mistral"
+DEFAULT_BASE_URL = PROVIDERS["gemini"]["base_url"]
 # Flash-Lite first: it is the high-volume model, and gemini-3.5-flash's free
 # daily quota (about 20 requests, observed) cannot cover a 40-move game alone.
 DEFAULT_MODELS = "gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-2.5-flash,gemini-3.5-flash"
@@ -189,7 +216,7 @@ def classify_error(exc):
         if re.search(r"limit:\s*0\b", msg):
             return "skip_model"          # model has no free quota on this account
         return "daily_quota" if "perday" in msg or "per day" in msg else "rate_limit"
-    if status == 400 and ("reasoning" in msg or "thinking" in msg):
+    if status in (400, 422) and any(w in msg for w in ("reasoning", "thinking", "response_format")):
         return "bad_param"
     if status in (403, 404) or "not found" in msg or "is not supported" in msg:
         return "skip_model"
@@ -211,7 +238,8 @@ class LLMClient:
 
     def __init__(self, api_key, base_url=DEFAULT_BASE_URL, models=None,
                  min_interval=10.0, max_retries=2, client=None,
-                 sleep=time.sleep, clock=time.monotonic):
+                 sleep=time.sleep, clock=time.monotonic,
+                 reasoning="low", json_mode=False):
         if client is None:
             from openai import OpenAI
             client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=60)
@@ -222,7 +250,8 @@ class LLMClient:
         self.max_retries = max_retries
         self.sleep, self.clock = sleep, clock
         self._last = None
-        self.use_reasoning_param = True
+        self.reasoning = reasoning           # None = do not send reasoning_effort
+        self.json_mode = json_mode
         self.calls = 0
         self.errors = Counter()
         self.models_used = Counter()
@@ -255,8 +284,10 @@ class LLMClient:
                 kwargs = {"model": model,
                           "messages": [{"role": "system", "content": system},
                                        {"role": "user", "content": user}]}
-                if self.use_reasoning_param:
-                    kwargs["reasoning_effort"] = "low"   # keep thinking short and fast
+                if self.reasoning:
+                    kwargs["reasoning_effort"] = self.reasoning   # keep thinking short and fast
+                if self.json_mode:
+                    kwargs["response_format"] = {"type": "json_object"}
                 try:
                     resp = self.client.chat.completions.create(**kwargs)
                     text = resp.choices[0].message.content or ""
@@ -275,8 +306,12 @@ class LLMClient:
                     if kind == "fatal":
                         self.dead.update(self.models)        # bad key: stop calling
                         return None, None
-                    if kind == "bad_param" and self.use_reasoning_param:
-                        self.use_reasoning_param = False     # retry without it, no penalty
+                    if kind == "bad_param" and (self.reasoning or self.json_mode):
+                        # endpoint rejected an optional parameter: drop it and retry, no penalty
+                        if "response_format" in str(e).lower() and self.json_mode:
+                            self.json_mode = False
+                        else:
+                            self.reasoning = None
                         continue
                     if kind in ("daily_quota", "skip_model"):
                         print(f"[llm] dropping {model} for the rest of the run", flush=True)
@@ -307,16 +342,20 @@ try:
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
-            key = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY")
-            models = os.getenv("LLM_MODELS") or DEFAULT_MODELS
+            self.provider = (os.getenv("LLM_PROVIDER") or DEFAULT_PROVIDER).strip().lower()
+            preset = PROVIDERS.get(self.provider, PROVIDERS[DEFAULT_PROVIDER])
+            key = os.getenv("LLM_API_KEY") or os.getenv(preset["key_name"])
+            self.model_list = os.getenv("LLM_MODELS") or preset["models"]
             self.llm = LLMClient(
                 api_key=key,
-                base_url=os.getenv("LLM_BASE_URL") or DEFAULT_BASE_URL,
-                models=models.split(","),
-                min_interval=float(os.getenv("LLM_MIN_INTERVAL", "10")),
+                base_url=os.getenv("LLM_BASE_URL") or preset["base_url"],
+                models=self.model_list.split(","),
+                min_interval=float(os.getenv("LLM_MIN_INTERVAL") or preset["min_interval"]),
+                reasoning=preset["reasoning"], json_mode=preset["json_mode"],
             ) if key else None
+            print(f"[llm] provider={self.provider} models={self.model_list}", flush=True)
             if self.llm is None:
-                print("[llm] no LLM_API_KEY / GEMINI_API_KEY set: every move is a fallback", flush=True)
+                print(f"[llm] no LLM_API_KEY / {preset['key_name']} set: every move is a fallback", flush=True)
             self.history = []
             self.notes = None
             self._prev_grid = None
@@ -377,7 +416,9 @@ try:
             return action, hyps
 
         def extra_metrics(self):
-            out = {"agent": "llm", "llm": dict(self.counts)}
+            out = {**super().extra_metrics(), "agent": "llm",
+                   "llm": {"provider": self.provider, "model_list": self.model_list,
+                           **dict(self.counts)}}
             if self.llm is not None:
                 out["llm"].update(self.llm.stats())
             return out

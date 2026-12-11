@@ -1,0 +1,432 @@
+"""Combine many runs into paper- and presentation-ready results.
+
+Usage:
+    python scoring/aggregate.py RAW_DIR OUT_DIR [key=value ...]
+
+RAW_DIR holds the metrics JSON files written by the agents (any folder depth;
+one file per agent per run). Extra key=value pairs (provider, ARC commit, ...)
+are recorded in the summary.
+
+Writes to OUT_DIR:
+    summary.md               all tables, written to be pasted or read directly
+    per_run.csv              one row per agent per run (the raw scores)
+    table_agents.tex         IEEE-ready booktabs table (mean and SD per axis)
+    table_controls.tex       IEEE-ready scoring sanity-check table
+    llm_hypotheses.md        example LLM hypotheses H = (W, G, P, C) per game
+    figures/fig_five_axis.png        mean score per axis per agent, with SD
+    figures/fig_controls.png         sanity check: scoring of synthetic behaviors
+    figures/fig_move_effect.png      share of moves that changed the grid, per game
+"""
+import csv
+import json
+import os
+import statistics as st
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(__file__))
+from controls import control_logs
+from five_axis_scoring import THRESHOLD, score_five_axes
+
+AXES = ["G", "A_d", "A_u", "T", "R"]
+AXIS_NAMES = {"G": "Generalization", "A_d": "Adaptation", "A_u": "Autonomy",
+              "T": "Transfer", "R": "Robustness"}
+LABELS = {"randombaseline": "Random", "llm": "LLM alone", "hypothesisagent": "HypothesisAgent"}
+ORDER = ["Random", "LLM alone", "HypothesisAgent"]
+COLORS = {"Random": "#257de0", "LLM alone": "#f47230", "HypothesisAgent": "#00b894"}
+CONTROL_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+LLM_VALID_SHARE = 0.8   # an LLM run counts only if at least 80% of moves came from the LLM
+
+
+# ------------------------------------------------------------------ loading
+
+def load_runs(raw_dir):
+    runs = []
+    for root, _, files in os.walk(raw_dir):
+        for f in sorted(files):
+            if not (f.startswith("metrics") and f.endswith(".json")):
+                continue
+            path = os.path.join(root, f)
+            try:
+                data = json.load(open(path))
+            except (OSError, json.JSONDecodeError):
+                print(f"[skip] unreadable {path}")
+                continue
+            log = data.get("log", [])
+            agent = LABELS.get(data.get("agent", ""), data.get("agent", "?"))
+            game_id = data.get("game_id") or data.get("game_label") or "?"
+            score = score_five_axes(log)
+            win_levels = max([e.get("win_levels", 0) or 0 for e in log] or [0])
+            llm = data.get("llm") or {}
+            moves = llm.get("llm_moves", 0) + llm.get("fallback_moves", 0)
+            share = llm.get("llm_moves", 0) / moves if moves else None
+            runs.append({
+                "agent": agent, "game": game_id.split("-")[0], "game_id": game_id,
+                "seed": data.get("seed", ""), "actions": len(log),
+                "levels": score["details"].get("final_levels", 0) if log else 0,
+                "win_levels": win_levels,
+                "deaths": score["details"].get("deaths", 0) if log else 0,
+                "classification": score["classification"], "passed": score["passed"],
+                **{a: score[a] for a in AXES},
+                "llm_share": share,
+                "llm_models": llm.get("models_used", {}),
+                "llm_invalid_replies": llm.get("invalid_replies", 0),
+                "valid": agent != "LLM alone" or (share is not None and share >= LLM_VALID_SHARE),
+                "log": log, "path": path,
+            })
+    return runs
+
+
+# ------------------------------------------------------------------ helpers
+
+def mean_sd(values):
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None, None
+    return st.mean(vals), (st.stdev(vals) if len(vals) > 1 else 0.0)
+
+
+def fmt(m, s, digits=2):
+    if m is None:
+        return "n/a"
+    return f"{m:.{digits}f} ± {s:.{digits}f}"
+
+
+def agents_present(runs):
+    seen = {r["agent"] for r in runs}
+    return [a for a in ORDER if a in seen] + sorted(seen - set(ORDER))
+
+
+# ------------------------------------------------------------------ tables
+
+def agent_table(runs):
+    rows = []
+    for agent in agents_present(runs):
+        rs = [r for r in runs if r["agent"] == agent and r["valid"]]
+        excluded = sum(1 for r in runs if r["agent"] == agent and not r["valid"])
+        if not rs:
+            rows.append({"agent": agent, "n": 0, "excluded": excluded})
+            continue
+        row = {"agent": agent, "n": len(rs), "excluded": excluded}
+        for a in AXES:
+            row[a] = mean_sd([r[a] for r in rs])
+        row["levels"] = mean_sd([r["levels"] for r in rs])
+        row["runs_with_level"] = sum(1 for r in rs if r["levels"] > 0)
+        row["verdicts"] = Counter(r["classification"] for r in rs)
+        rows.append(row)
+    return rows
+
+
+def write_csv(runs, path):
+    cols = ["agent", "game", "game_id", "seed", "actions", "levels", "win_levels", "deaths",
+            *AXES, "passed", "classification", "llm_share", "llm_invalid_replies", "valid"]
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        for r in sorted(runs, key=lambda r: (r["game"], ORDER.index(r["agent"]) if r["agent"] in ORDER else 9, str(r["seed"]))):
+            w.writerow({**r, "llm_share": "" if r["llm_share"] is None else round(r["llm_share"], 3)})
+
+
+def latex_agent_table(rows):
+    lines = [r"\begin{table}[t]", r"\centering",
+             r"\caption{Five-axis scores on ARC-AGI-3 (mean $\pm$ SD over runs).}",
+             r"\label{tab:results}", r"\setlength{\tabcolsep}{3pt}",
+             r"\begin{tabular}{lcccccc}", r"\toprule",
+             r"Agent & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdict \\", r"\midrule"]
+    for row in rows:
+        if not row["n"]:
+            continue
+        cells = [f"{row[a][0]:.2f}$\\pm${row[a][1]:.2f}" for a in AXES]
+        verdict = ", ".join(f"{k} {v}/{row['n']}" for k, v in row["verdicts"].most_common())
+        lines.append(f"{row['agent']} & " + " & ".join(cells) + f" & {verdict} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines)
+
+
+def latex_controls_table(ctrl):
+    lines = [r"\begin{table}[t]", r"\centering",
+             r"\caption{Scoring sanity check on synthetic play logs.}",
+             r"\label{tab:controls}", r"\setlength{\tabcolsep}{4pt}",
+             r"\begin{tabular}{lcccccc}", r"\toprule",
+             r"Synthetic behavior & $G$ & $A_d$ & $A_u$ & $T$ & $R$ & Verdict \\", r"\midrule"]
+    for name, _, s in ctrl:
+        lines.append(f"{name} & " + " & ".join(f"{s[a]:.2f}" for a in AXES)
+                     + f" & {s['classification']} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ figures
+
+def _style(ax):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color("#9c9c9c")
+    ax.tick_params(colors="#444444", labelsize=9)
+    ax.yaxis.grid(True, color="#e6e6e6", linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def _titles(ax, title, subtitle):
+    ax.set_title(title, fontsize=11, loc="left", color="#222222", pad=20)
+    ax.text(0, 1.025, subtitle, transform=ax.transAxes, fontsize=8, color="#666666")
+
+
+def _legend(ax, ncol):
+    ax.legend(frameon=False, fontsize=8, ncol=min(ncol, 5), loc="upper center",
+              bbox_to_anchor=(0.5, -0.12))
+
+
+def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.05)):
+    """values[s][g]; bars with a 2px-style gap; value labels above each bar."""
+    import numpy as np
+    n = len(series)
+    width = 0.8 / n
+    x = np.arange(len(groups))
+    for i, name in enumerate(series):
+        pos = x - 0.4 + width * (i + 0.5)
+        vals = values[name]
+        errs = errors.get(name) if errors else None
+        ax.bar(pos, vals, width * 0.9, color=colors[i], label=name, zorder=2,
+               edgecolor="white", linewidth=1)
+        if errs is not None and any(e > 0 for e in errs):
+            ax.errorbar(pos, vals, yerr=errs, fmt="none", ecolor="#444444",
+                        elinewidth=1, capsize=2, zorder=3)
+        for p, v, e in zip(pos, vals, errs if errs is not None else [0] * len(vals)):
+            ax.text(p, v + (e or 0) + 0.02, f"{v:.2f}", ha="center", va="bottom",
+                    fontsize=7, color="#444444")
+    ax.set_xticks(x)
+    ax.set_xticklabels(groups)
+    ax.set_ylim(*ylim)
+    ax.axhline(THRESHOLD, ls="--", color="#9c9c9c", lw=1, zorder=1,
+               label=f"pass threshold ({THRESHOLD})")
+
+
+def fig_five_axis(rows, path, subtitle):
+    import matplotlib.pyplot as plt
+    rows = [r for r in rows if r["n"]]
+    series = [r["agent"] for r in rows]
+    groups = [AXIS_NAMES[a] for a in AXES]
+    values = {r["agent"]: [r[a][0] for a in AXES] for r in rows}
+    errors = {r["agent"]: [r[a][1] for a in AXES] for r in rows}
+    fig, ax = plt.subplots(figsize=(7.2, 3.4), dpi=200)
+    grouped_bars(ax, groups, series, values, errors, [COLORS.get(s, "#6a4ce2") for s in series])
+    _style(ax)
+    ax.set_ylabel("score (mean ± SD)", fontsize=9, color="#444444")
+    _titles(ax, "Five-axis scores on ARC-AGI-3", subtitle)
+    _legend(ax, len(series) + 1)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fig_controls(ctrl, path):
+    import matplotlib.pyplot as plt
+    series = [name for name, _, _ in ctrl]
+    groups = [AXIS_NAMES[a] for a in AXES]
+    values = {name: [s[a] for a in AXES] for name, _, s in ctrl}
+    fig, ax = plt.subplots(figsize=(7.2, 3.4), dpi=200)
+    grouped_bars(ax, groups, series, values, None, CONTROL_COLORS)
+    _style(ax)
+    ax.set_ylabel("score", fontsize=9, color="#444444")
+    verdicts = " · ".join(f"{name}: {s['classification']}" for name, _, s in ctrl)
+    _titles(ax, "Scoring sanity check (synthetic logs, not ARC runs)", "Verdicts: " + verdicts)
+    _legend(ax, len(series) + 1)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fig_move_effect(runs, path):
+    """Robustness per game: share of moves that changed the grid."""
+    import matplotlib.pyplot as plt
+    games = sorted({r["game"] for r in runs})
+    series = [a for a in agents_present(runs)]
+    values, errors = {}, {}
+    for a in series:
+        vals, errs = [], []
+        for g in games:
+            m, s = mean_sd([r["R"] for r in runs if r["agent"] == a and r["game"] == g and r["valid"]])
+            vals.append(m or 0.0)
+            errs.append(s or 0.0)
+        values[a], errors[a] = vals, errs
+    fig, ax = plt.subplots(figsize=(max(4.5, 1.8 * len(games) + 1.5), 3.2), dpi=200)
+    grouped_bars(ax, games, series, values, errors, [COLORS.get(s, "#6a4ce2") for s in series])
+    _style(ax)
+    ax.set_ylabel("moves that changed the grid", fontsize=9, color="#444444")
+    _titles(ax, "Robustness by game", "share of moves that changed the grid (mean ± SD)")
+    _legend(ax, len(series) + 1)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+
+
+# ------------------------------------------------------------------ LLM examples
+
+def llm_examples(runs, per_game=3):
+    out = ["# What the LLM thought: example hypotheses",
+           "",
+           "Each LLM move records H = (W, G, P, C): World rules, Goal, Prediction for the",
+           "move, Confidence. Examples are the first, middle and last LLM move of one run",
+           "per game, unedited.", ""]
+    by_game = defaultdict(list)
+    for r in runs:
+        if r["agent"] == "LLM alone" and r["valid"]:
+            by_game[r["game"]].append(r)
+    if not by_game:
+        out.append("_No valid LLM runs._")
+    for game in sorted(by_game):
+        r = sorted(by_game[game], key=lambda r: str(r["seed"]))[0]
+        moves = [(i, e) for i, e in enumerate(r["log"], 1) if e.get("hypothesis")]
+        if not moves:
+            continue
+        picks = sorted({0, len(moves) // 2, len(moves) - 1})[:per_game]
+        out += [f"## {game} (seed {r['seed']}, levels completed {r['levels']})", ""]
+        for k in picks:
+            i, e = moves[k]
+            h = e["hypothesis"]
+            out += [f"**Move {i}: {e['action']}** ({e.get('model', '')})",
+                    f"- W (rules): {h.get('W', '')}",
+                    f"- G (goal): {h.get('G', '')}",
+                    f"- P (prediction): {h.get('P', '')}",
+                    f"- C (confidence): {h.get('C', '')}", ""]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ main
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__)
+        sys.exit(1)
+    raw_dir, out_dir = sys.argv[1], sys.argv[2]
+    meta = dict(a.split("=", 1) for a in sys.argv[3:] if "=" in a)
+    os.makedirs(os.path.join(out_dir, "figures"), exist_ok=True)
+
+    runs = load_runs(raw_dir)
+    rows = agent_table(runs) if runs else []
+    ctrl = []
+    for name, desc, log, tgt in control_logs():
+        ctrl.append((name, desc, score_five_axes(log, target_levels=tgt)))
+
+    games = sorted({r["game"] for r in runs})
+    seeds = sorted({str(r["seed"]) for r in runs})
+    llm_runs = [r for r in runs if r["agent"] == "LLM alone"]
+    models = Counter()
+    for r in llm_runs:
+        models.update(r["llm_models"])
+    max_actions = sorted({r["actions"] for r in runs})
+    subtitle = (f"{len(games)} game(s) × {len(seeds)} run(s), up to {meta.get('max_actions', '?')} "
+                f"moves each; LLM: {meta.get('provider', '?')}")
+
+    # ---- summary.md
+    md = ["# Results: Stronger AI test on ARC-AGI-3", "",
+          f"_Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}_", "",
+          "## Setup", "",
+          f"- Games: {', '.join(games) or 'none'}",
+          f"- Runs per game per agent: {len(seeds)} (seeds {', '.join(seeds)})",
+          f"- Move cap per run: {meta.get('max_actions', '?')}",
+          f"- LLM provider: {meta.get('provider', '?')}; models that answered: "
+          + (", ".join(f"{m} ({n} calls)" for m, n in models.most_common()) or "none"),
+          f"- ARC-AGI-3 agents framework commit: {meta.get('arc_commit', '?')}",
+          f"- Workflow run: {meta.get('run_url', 'local')}",
+          f"- Pass threshold per axis: {THRESHOLD}. Generalization is a gate: zero levels "
+          "completed means Weak regardless of the other axes.", ""]
+
+    md += ["## Headline", ""]
+    for row in rows:
+        if not row["n"]:
+            md.append(f"- **{row['agent']}**: no valid runs ({row['excluded']} excluded).")
+            continue
+        verdicts = ", ".join(f"{k} in {v} of {row['n']}" for k, v in row["verdicts"].most_common())
+        md.append(f"- **{row['agent']}**: {verdicts}; levels completed per run "
+                  f"{fmt(*row['levels'])}; runs completing at least one level: "
+                  f"{row['runs_with_level']} of {row['n']}.")
+    md.append("")
+
+    md += ["## Table 1: five-axis scores (mean ± SD over runs)", "",
+           "| Agent | Runs | " + " | ".join(AXIS_NAMES[a] for a in AXES) + " | Levels | Verdicts |",
+           "|---|---|" + "---|" * len(AXES) + "---|---|"]
+    for row in rows:
+        if not row["n"]:
+            continue
+        v = ", ".join(f"{k} {n}" for k, n in row["verdicts"].most_common())
+        md.append(f"| {row['agent']} | {row['n']} | " + " | ".join(fmt(*row[a]) for a in AXES)
+                  + f" | {fmt(*row['levels'])} | {v} |")
+    excluded = [row for row in rows if row.get("excluded")]
+    if excluded:
+        md += ["", "Excluded runs: " + "; ".join(
+            f"{row['agent']} {row['excluded']} (under {int(LLM_VALID_SHARE * 100)}% of moves from the LLM)"
+            for row in excluded)]
+    md.append("")
+
+    md += ["## Table 2: by game", "",
+           "| Game | Agent | Runs | Levels (mean) | Total levels | Robustness (mean) | Verdicts |",
+           "|---|---|---|---|---|---|---|"]
+    for g in games:
+        for a in agents_present(runs):
+            rs = [r for r in runs if r["game"] == g and r["agent"] == a and r["valid"]]
+            if not rs:
+                continue
+            wl = max(r["win_levels"] for r in rs) or "?"
+            v = ", ".join(f"{k} {n}" for k, n in Counter(r["classification"] for r in rs).most_common())
+            md.append(f"| {g} | {a} | {len(rs)} | {st.mean(r['levels'] for r in rs):.2f} | {wl} | "
+                      f"{st.mean(r['R'] for r in rs):.2f} | {v} |")
+    md.append("")
+
+    if llm_runs:
+        md += ["## Table 3: LLM run integrity", "",
+               "A run counts as an LLM-alone result only if at least "
+               f"{int(LLM_VALID_SHARE * 100)}% of its moves were chosen by the LLM "
+               "(the rest are fallback moves when the API did not answer).", "",
+               "| Game | Seed | Moves from LLM | Invalid replies | Counted |", "|---|---|---|---|---|"]
+        for r in sorted(llm_runs, key=lambda r: (r["game"], str(r["seed"]))):
+            share = "n/a" if r["llm_share"] is None else f"{r['llm_share'] * 100:.0f}%"
+            md.append(f"| {r['game']} | {r['seed']} | {share} | {r['llm_invalid_replies']} | "
+                      f"{'yes' if r['valid'] else 'no'} |")
+        md.append("")
+
+    md += ["## Table 4: scoring sanity check (synthetic logs)", "",
+           "Hand-built play logs with known behavior, scored by the same code. They show the "
+           "scoring separates behaviors: only steady, varied, efficient progress is rated "
+           "Stronger. These are synthetic, not ARC runs.", "",
+           "| Synthetic behavior | Description | " + " | ".join(AXIS_NAMES[a] for a in AXES) + " | Verdict |",
+           "|---|---|" + "---|" * len(AXES) + "---|"]
+    for name, desc, s in ctrl:
+        md.append(f"| {name} | {desc} | " + " | ".join(f"{s[a]:.2f}" for a in AXES)
+                  + f" | {s['classification']} |")
+    md += ["", "## Figures", "",
+           "- `figures/fig_five_axis.png`: Table 1 as a chart",
+           "- `figures/fig_move_effect.png`: Robustness by game",
+           "- `figures/fig_controls.png`: Table 4 as a chart", "",
+           "## Notes for the paper", "",
+           "- Generalization is scored against the levels an agent actually reached "
+           "(target = max(levels completed, 1)), so completing any level gives G = 1. "
+           "The tables also report levels completed against the game's total so this "
+           "lenient target is visible.",
+           "- Autonomy measures how varied the action choices were. A random agent scores high "
+           "on it by construction, which is why Generalization gates the verdict.",
+           ""]
+    open(os.path.join(out_dir, "summary.md"), "w").write("\n".join(md))
+
+    write_csv(runs, os.path.join(out_dir, "per_run.csv"))
+    if rows:
+        open(os.path.join(out_dir, "table_agents.tex"), "w").write(latex_agent_table(rows))
+    open(os.path.join(out_dir, "table_controls.tex"), "w").write(latex_controls_table(ctrl))
+    open(os.path.join(out_dir, "llm_hypotheses.md"), "w").write(llm_examples(runs))
+
+    import matplotlib
+    matplotlib.use("Agg")
+    if any(r["n"] for r in rows):
+        fig_five_axis(rows, os.path.join(out_dir, "figures", "fig_five_axis.png"), subtitle)
+        fig_move_effect(runs, os.path.join(out_dir, "figures", "fig_move_effect.png"))
+    fig_controls(ctrl, os.path.join(out_dir, "figures", "fig_controls.png"))
+
+    print("\n".join(md[: md.index("## Table 2: by game")]))
+    print(f"wrote {out_dir}/ ({len(runs)} run files)")
+
+
+if __name__ == "__main__":
+    main()

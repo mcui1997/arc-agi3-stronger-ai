@@ -1,96 +1,225 @@
-name: Run ARC-AGI-3 Comparison
+name: Run ARC-AGI-3 Experiment
 
-# Runs three agents on the same game, scores each on the five axes, and uploads
-# the comparison. Trigger it from the Actions tab.
-#   random      - picks random moves (floor)
-#   llm         - Gemini picks every move, no search (the "LLM alone" baseline)
-#   hypothesis  - our rule-based information-seeking agent
+# One click runs the full experiment and saves paper-ready results to the repo.
+#   1. setup:     lists the games your ARC key can play, checks the LLM key with one
+#                 request, and builds the list of (game, run) jobs
+#   2. play:      one job per game and run, in parallel; each job plays the same game
+#                 with Random, LLM alone, and HypothesisAgent
+#   3. results:   combines every run into tables and figures, shows the summary on
+#                 the run page, and commits them to results/run-<number>/
+# Tick "check only" to do step 1 alone (about a minute).
 on:
   workflow_dispatch:
     inputs:
-      game:
-        description: "Game id to play"
-        default: "ls20"
+      games:
+        description: "Games to play, comma separated (blank = every game your key can access)"
+        default: "ls20,ft09,vc33"
+      runs:
+        description: "Repeat runs per game"
+        default: "3"
       max_actions:
-        description: "Action cap per agent (lower = faster)"
-        default: "40"
-      llm_models:
-        description: "Gemini models to try, in order (blank = agent default)"
+        description: "Move cap per agent per run"
+        default: "80"
+      provider:
+        description: "LLM provider"
+        type: choice
+        default: mistral
+        options: [mistral, gemini, nvidia, groq, openrouter, openai]
+      models:
+        description: "LLM models to try, in order (blank = provider default)"
         default: ""
-      llm_min_interval:
-        description: "Seconds between LLM calls (free tier: keep at 10 or more)"
-        default: "10"
+      check_only:
+        description: "Only list games and test the LLM key"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 env:
+  # Pinned so an upstream change cannot break the experiment. Update deliberately.
+  ARC_REF: 4743e7d0aaae0ded0d98a89a7e282e63564cd58b
+  ARC_BASE_URL: "https://arcprize.org"          # no trailing slash (avoids a 404)
   ARC_API_KEY: ${{ secrets.ARC_API_KEY }}
-  ARC_BASE_URL: "https://arcprize.org"          # no trailing slash (avoids //api/games 404)
-  ARC_MAX_ACTIONS: ${{ github.event.inputs.max_actions }}
+  LLM_PROVIDER: ${{ inputs.provider }}
+  LLM_MODELS: ${{ inputs.models }}
+  MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
 jobs:
-  compare:
+  setup:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests openai==1.72.0
 
+      - name: List games and build the job plan
+        id: plan
+        env:
+          GAMES: ${{ inputs.games }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          python - <<'EOF'
+          import json, os, requests, sys
+          key = os.environ.get("ARC_API_KEY", "")
+          if not key:
+              print("::error::ARC_API_KEY secret is not set"); sys.exit(1)
+          r = requests.get(os.environ["ARC_BASE_URL"] + "/api/games",
+                           headers={"X-API-Key": key}, timeout=20)
+          if r.status_code != 200:
+              print(f"::error::ARC /api/games returned {r.status_code}: {r.text[:200]}"); sys.exit(1)
+          available = [g["game_id"] for g in r.json()]
+          print("Games available to this key:", available)
+          wanted = [g.strip() for g in os.environ["GAMES"].split(",") if g.strip()]
+          prefixes = sorted({g.split("-")[0] for g in available})
+          chosen = [p for p in prefixes if not wanted or any(p.startswith(w) or w.startswith(p) for w in wanted)]
+          missing = [w for w in wanted if not any(p.startswith(w) or w.startswith(p) for p in prefixes)]
+          for m in missing:
+              print(f"::warning::game '{m}' is not available to this key, skipping it")
+          if not chosen:
+              print("::error::none of the requested games are available"); sys.exit(1)
+          runs = max(1, int(os.environ["RUNS"] or 1))
+          include = [{"game": g, "seed": s} for g in chosen for s in range(1, runs + 1)]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write("matrix=" + json.dumps({"include": include}) + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write("### Plan\n\n")
+              fh.write(f"- Games available to your key: {', '.join(available)}\n")
+              fh.write(f"- Playing: {', '.join(chosen)} × {runs} run(s) = {len(include)} jobs\n")
+          EOF
+
+      - name: Check the LLM key (one request)
+        run: |
+          python - <<'EOF'
+          import os, sys
+          sys.path.insert(0, "agents")
+          from llm_agent import PROVIDERS, LLMClient
+          p = PROVIDERS[os.environ["LLM_PROVIDER"]]
+          key = os.environ.get(p["key_name"], "")
+          summary = open(os.environ["GITHUB_STEP_SUMMARY"], "a")
+          if not key:
+              print(f"::error::{p['key_name']} secret is not set; the LLM agent cannot run")
+              summary.write(f"- LLM check: **{p['key_name']} is not set**\n"); sys.exit(1)
+          models = (os.environ.get("LLM_MODELS") or p["models"]).split(",")
+          c = LLMClient(key, p["base_url"], models, min_interval=0,
+                        reasoning=p["reasoning"], json_mode=p["json_mode"])
+          text, model = c.complete('Reply with the JSON object {"ok": true}.', "ping")
+          if not text:
+              print(f"::error::LLM check failed: {c.last_error}")
+              summary.write(f"- LLM check: **failed**: {c.last_error}\n"); sys.exit(1)
+          print("LLM answered:", model, text[:80])
+          summary.write(f"- LLM check: {os.environ['LLM_PROVIDER']} answered with `{model}`\n")
+          EOF
+
+  play:
+    needs: setup
+    if: ${{ !inputs.check_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3          # keeps total LLM traffic inside free-tier rate limits
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    env:
+      ARC_MAX_ACTIONS: ${{ inputs.max_actions }}
+      AGENT_SEED: ${{ matrix.seed }}
+      GAME_LABEL: ${{ matrix.game }}
+      OUT: ${{ github.workspace }}/raw/${{ matrix.game }}/run${{ matrix.seed }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Clone ARC's agents repo and install with uv (fast)
+      - name: Install ARC's agents framework (pinned) with uv
         run: |
-          git clone --depth 1 https://github.com/arcprize/ARC-AGI-3-Agents.git
-          pip install -q uv
-          cd ARC-AGI-3-Agents
-          uv pip install --system .
-
-      - name: Install our agents (slim __init__ skips broken upstream templates)
-        run: |
-          cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
+          mkdir ARC-AGI-3-Agents && cd ARC-AGI-3-Agents
+          git init -q && git remote add origin https://github.com/arcprize/ARC-AGI-3-Agents.git
+          git fetch -q --depth 1 origin "$ARC_REF" && git checkout -q FETCH_HEAD
+          pip install -q uv && uv pip install -q --system .
+          cd .. && cp agents/arc_hypothesis_agent.py ARC-AGI-3-Agents/agents/templates/
           cp agents/llm_agent.py ARC-AGI-3-Agents/agents/templates/llm_baseline_agent.py
           cp agents/slim_init.py ARC-AGI-3-Agents/agents/__init__.py
-          echo "installed"
+          mkdir -p "$OUT"
 
-      - name: Play - random baseline
+      - name: Play - Random
         env:
-          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_random.json
-        run: |
-          cd ARC-AGI-3-Agents
-          python main.py --agent=randombaseline --game=${{ github.event.inputs.game }} || true
+          ARC_METRICS_PATH: ${{ env.OUT }}/metrics_random.json
+        run: cd ARC-AGI-3-Agents && python main.py --agent=randombaseline --game=${{ matrix.game }} || echo "::warning::Random crashed on ${{ matrix.game }}"
 
-      - name: Play - LLM baseline (Gemini)
+      - name: Play - LLM alone
         env:
-          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_llm.json
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          LLM_MODELS: ${{ github.event.inputs.llm_models }}
-          LLM_MIN_INTERVAL: ${{ github.event.inputs.llm_min_interval }}
-        run: |
-          cd ARC-AGI-3-Agents
-          if [ -z "$GEMINI_API_KEY" ]; then echo "::warning::GEMINI_API_KEY secret is not set"; fi
-          python main.py --agent=llmbaseline --game=${{ github.event.inputs.game }} || true
+          ARC_METRICS_PATH: ${{ env.OUT }}/metrics_llm.json
+        run: cd ARC-AGI-3-Agents && python main.py --agent=llmbaseline --game=${{ matrix.game }} || echo "::warning::LLM agent crashed on ${{ matrix.game }}"
 
-      - name: Play - our HypothesisAgent
+      - name: Play - HypothesisAgent
         env:
-          ARC_METRICS_PATH: ${{ github.workspace }}/metrics_hypothesis.json
-        run: |
-          cd ARC-AGI-3-Agents
-          python main.py --agent=hypothesisagent --game=${{ github.event.inputs.game }} || true
+          ARC_METRICS_PATH: ${{ env.OUT }}/metrics_hypothesis.json
+        run: cd ARC-AGI-3-Agents && python main.py --agent=hypothesisagent --game=${{ matrix.game }} || echo "::warning::HypothesisAgent crashed on ${{ matrix.game }}"
 
-      - name: Compare on the five axes
+      - name: Check all three agents produced results
         run: |
-          python scoring/compare.py \
-            random=metrics_random.json \
-            llm=metrics_llm.json \
-            hypothesis=metrics_hypothesis.json
+          ok=1
+          for a in random llm hypothesis; do
+            if [ ! -s "$OUT/metrics_$a.json" ]; then echo "::error::no results from $a on ${{ matrix.game }} run ${{ matrix.seed }}"; ok=0; fi
+          done
+          python scoring/compare.py random=$OUT/metrics_random.json llm=$OUT/metrics_llm.json hypothesis=$OUT/metrics_hypothesis.json || true
+          [ $ok = 1 ]
 
-      - name: Upload results
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: comparison-results
-          path: |
-            metrics_random.json
-            metrics_llm.json
-            metrics_hypothesis.json
-            comparison.json
-            ARC-AGI-3-Agents/logs.log
+          name: raw-${{ matrix.game }}-run${{ matrix.seed }}
+          path: raw/
+          if-no-files-found: warn
+
+  results:
+    needs: play
+    if: ${{ always() && !inputs.check_only && needs.play.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q matplotlib numpy
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: raw-*
+          path: raw
+          merge-multiple: true
+
+      - name: Build tables and figures
+        run: |
+          OUTDIR=results/run-${{ github.run_number }}
+          python scoring/aggregate.py raw "$OUTDIR" \
+            provider=${{ inputs.provider }} max_actions=${{ inputs.max_actions }} \
+            arc_commit=${ARC_REF:0:7} \
+            run_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          cp -r raw "$OUTDIR/raw"
+          cat "$OUTDIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-run-${{ github.run_number }}
+          path: results/run-${{ github.run_number }}
+
+      - name: Save results to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/
+          git commit -q -m "Results from experiment run ${{ github.run_number }} (${{ inputs.provider }})" || exit 0
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done

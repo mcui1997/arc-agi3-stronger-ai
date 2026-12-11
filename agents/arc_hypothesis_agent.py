@@ -82,6 +82,9 @@ try:
             self._prev_action = None
             self._next_xy = None      # a subclass may set click coordinates for ACTION6
             self._extra_log = {}      # a subclass may add fields to this step's log entry
+            # AGENT_SEED makes repeat runs reproducible (random moves, probe clicks)
+            self.seed = int(os.getenv("AGENT_SEED", "0") or 0)
+            random.seed(self.seed)
 
         def is_done(self, frames, latest_frame):
             return latest_frame.state is GameState.WIN
@@ -92,7 +95,9 @@ try:
 
         def extra_metrics(self):
             """Extra top-level fields for the metrics file (subclasses override)."""
-            return {"agent": type(self).__name__.lower()}
+            return {"agent": type(self).__name__.lower(), "seed": self.seed,
+                    "max_actions": self.MAX_ACTIONS,
+                    "game_label": os.getenv("GAME_LABEL", "")}
 
         def choose_action(self, frames, latest_frame):
             sig = grid_signature(latest_frame.frame)
@@ -128,6 +133,7 @@ try:
             self.metrics_log.append({
                 "action": action.name, "state": latest_frame.state.name,
                 "levels_completed": getattr(latest_frame, "levels_completed", 0),
+                "win_levels": getattr(latest_frame, "win_levels", 0),
                 "viable_hypotheses": len(hyps), "changed": None,
                 **(self._extra_log or {}),
             })

@@ -90,6 +90,9 @@ def test_classify():
     assert classify_error(FakeAPIError(400, "API key not valid. Please pass a valid API key.")) == "fatal"
     assert classify_error(FakeAPIError(404, "models/x is not found")) == "skip_model"
     assert classify_error(FakeAPIError(400, "Unknown name reasoning_effort")) == "bad_param"
+    assert classify_error(FakeAPIError(422, "response_format not permitted")) == "bad_param"
+    assert classify_error(FakeAPIError(429, "Requests rate limit exceeded")) == "rate_limit"
+    assert classify_error(FakeAPIError(401, "Unauthorized")) == "fatal"
     assert classify_error(FakeAPIError(500, "internal")) == "transient"
 
 
@@ -118,6 +121,21 @@ def test_client_bad_param_drops_reasoning():
     c, f = client([FakeAPIError(400, "reasoning_effort not supported"), "ok"])
     assert c.complete("s", "u") == ("ok", "m1")
     assert f.asked == [("m1", True), ("m1", False)]
+
+
+def test_client_json_mode_dropped_if_rejected():
+    fake = FakeClient([FakeAPIError(422, "Extra inputs are not permitted: response_format"), "ok"])
+    c = LLMClient(api_key="x", models=["m1"], min_interval=0, client=fake,
+                  sleep=lambda s: None, reasoning=None, json_mode=True)
+    assert c.complete("s", "u") == ("ok", "m1")
+    assert c.json_mode is False and c.errors["bad_param"] == 1
+
+
+def test_presets_complete():
+    from llm_agent import PROVIDERS, DEFAULT_PROVIDER
+    assert DEFAULT_PROVIDER == "mistral"
+    for name, p in PROVIDERS.items():
+        assert {"base_url", "key_name", "models", "min_interval", "reasoning", "json_mode"} <= set(p), name
 
 
 def test_client_fatal_stops():
