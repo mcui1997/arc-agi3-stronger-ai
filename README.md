@@ -9,45 +9,51 @@ Michael Cui, Molly Pate · advisor: Lanier Watkins
   (tables), [`results/final/figures/`](results/final/figures) (figures),
   [`results/final/table_agents.tex`](results/final/table_agents.tex) (IEEE table).
 - **Colab (final notebook):** [open it](https://colab.research.google.com/github/mcui1997/arc-agi3-stronger-ai/blob/main/notebook/ARC_AGI3_Stronger_AI_Colab.ipynb).
-  It loads the main experiment from this repo, plays the Claude Sonnet 5.5 runs,
-  and builds the final combined tables and figures. Needs `ARC_API_KEY` and
-  `ANTHROPIC_API_KEY` in Colab Secrets.
+  Run all shows the final tables and figures from this repo with no keys needed.
+  Add `ARC_API_KEY` (and an LLM key) in Colab Secrets only to replay agents live.
 
 ## Headline result
 
-5 ARC-AGI-3 games (ls20, ft09, vc33, cn04, r11l) × 3 runs × 3 agents, 80 moves
-each, Claude Haiku 5.5 as the LLM. 45 runs, all valid; total LLM cost $0.65.
-Plus a Claude Sonnet 5.5 check (3 runs, $3.66).
+5 ARC-AGI-3 games (ls20, ft09, vc33, cn04, r11l) × 3 runs × 4 agents, 80 moves
+each: 60 runs. All 30 LLM runs are valid (every move chosen by the LLM). Total
+LLM cost $18.94 (Haiku $0.92, Sonnet $18.02).
 
-- **Claude Haiku 5.5** (LLM alone, no search): Weak in 15 of 15 runs, 0 levels
-  completed. It changed the grid on more of its moves than the random agent did
-  in cn04 and ft09, but never worked out a goal: in 13 of 15 runs its final
-  hypothesis still begins "Goal: unknown", and its final confidence is 0.15 to 0.4.
-- **Claude Sonnet 5.5** (LLM alone, scaling check on ls20, cn04, ft09): Weak in 3
-  of 3, 0 levels. It understood more than Haiku (concrete goal hypotheses in all 3
-  runs; 70% of its ft09 clicks changed the board vs 16% for Haiku) but still did not
-  complete a level within 80 moves.
-- **Random**: Weak in 15 of 15, 0 levels.
-- **HypothesisAgent** (ours): Weak in 15 of 15; completed 1 level in 1 of 15 runs.
+| Agent | Verdicts | Runs completing a level |
+|---|---|---|
+| Random | Weak 15 | 0 of 15 |
+| Claude Haiku 5.5 (LLM alone) | Weak 15 | 1 of 15 |
+| Claude Sonnet 5.5 (LLM alone) | Weak 11, Stronger 4 | 8 of 15 |
+| HypothesisAgent (ours) | Weak 15 | 1 of 15 |
+
+- **Claude Sonnet 5.5** is the only agent rated Stronger (all 3 vc33 runs, 1 ls20
+  run). It completed level 1 of r11l in all 3 runs (6, 17 and 20 actions vs 22
+  for the human baseline) and level 1 of ft09 in 13 actions (human 43). No agent
+  completed a second level, so Transfer is 0 everywhere.
+- **Hypotheses:** Sonnet kept a small, accurate hypothesis set (16.5 generated
+  per run, 88% of predictions correct); Haiku churned through more (47 per run,
+  68% correct) and eliminated more per action (0.47 vs 0.12) without solving more.
+- **Cost of the gain:** Sonnet costs about 20× Haiku per run ($1.20 vs $0.06)
+  for 8 vs 1 runs completing a level.
 - **Scoring sanity check** (synthetic logs): only steady, varied, efficient
-  progress is rated Stronger, so the Weak verdicts come from the agents, not from
-  a scoring that can only say Weak.
+  progress is rated Stronger, so the verdicts come from the agents, not from a
+  scoring that can only say one thing.
 
 ## What's here
 
 | Path | What it is |
 |------|------------|
-| `agents/llm_agent.py` | `LLMBaseline`, the "LLM alone" agent. The LLM sees the grid as text plus its recent moves and their effects, picks every action, and writes its guess about the rules as H = (W, G, P, C). Works with any OpenAI-compatible provider; presets for Claude (default), OpenAI, Gemini, OpenRouter, NVIDIA, Groq and Mistral. Records tokens and any fallback moves. |
+| `agents/llm_agent.py` | `LLMBaseline`, the "LLM alone" agent. The LLM sees the grid as text plus its recent moves and their effects, picks every action, and keeps up to 3 testable hypotheses, each with a prediction of where the next action will change the grid; the code checks each prediction against what happened and reports CONFIRMED / REFUTED back on the next turn. Works with any OpenAI-compatible provider; presets for Claude (default), OpenAI, Gemini, OpenRouter, NVIDIA, Groq and Mistral. Records tokens and any fallback moves. |
 | `agents/arc_hypothesis_agent.py` | Our `HypothesisAgent` (information seeking) and `RandomBaseline`, all logging in the same format. Built to ARC's official agent interface. |
 | `agents/slim_init.py` | Replaces ARC's `agents/__init__.py`, which imports every template and breaks on one (langgraph_thinking vs current Pillow). Loads only what we use. |
 | `agents/test_llm_agent.py` | Offline tests for the LLM agent (parsing, prompts, retries, provider presets). |
 | `scoring/five_axis_scoring.py` | The five-axis score and Weak / Stronger / Strong verdict. |
 | `scoring/controls.py` | Synthetic play logs with known behavior (scoring sanity check). |
 | `scoring/aggregate.py` | Turns raw run logs into the tables, LaTeX, figures and LLM examples in `results/`. |
+| `scoring/build_final.py` | Builds `results/final/` from the workflow runs. |
 | `scoring/compare.py`, `scoring/run_scoring.py` | Quick comparison of a few runs; score a single run. |
 | `scoring/test_five_axis.py` | Offline tests for the scoring. |
 | `results/run-N/` | Output of an experiment run, including `raw/` (every move log), so all tables and figures can be rebuilt without replaying games. |
-| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Final notebook: main experiment from the repo plus live Sonnet runs, combined into the final tables and figures. |
+| `notebook/ARC_AGI3_Stronger_AI_Colab.ipynb` | Final notebook: loads the final results and rebuilds every table and figure; can optionally replay agents live. |
 | `paper/main.tex` | The IEEE paper (compiles in Overleaf). |
 | `.github/workflows/run-agent.yml` | The experiment: one click runs every game and repeat in parallel and commits the results. |
 
@@ -113,6 +119,6 @@ python ../scoring/run_scoring.py ../metrics_llm.json
 
 Done: definition, ARC-AGI-3 harness, Random / LLM alone / HypothesisAgent,
 five-axis scoring with the progress gate and a synthetic sanity check, the
-experiment workflow, and final results (run 10). Remaining: the paper text and
+experiment workflow, and final results (runs 14-18, `results/final`). Remaining: the paper text and
 the presentation. The quantum hypothesis-search arm is Group 2's; it plugs into
 the same `decide()` seam and would run on the same games as a fourth agent.

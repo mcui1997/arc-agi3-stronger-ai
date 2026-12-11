@@ -61,9 +61,9 @@ def main():
 Built by `scoring/build_final.py` from workflow runs {runs}. Every table and figure
 is computed from the move logs in `raw/`.
 
-- Random, Claude Haiku 5.5 and HypothesisAgent: ls20, ft09, vc33, cn04, r11l, 3 runs each
-- Claude Sonnet 5.5: the same 5 games, 2 runs each
-- 80 moves per run for every agent
+- All four agents (Random, Claude Haiku 5.5, Claude Sonnet 5.5, HypothesisAgent):
+  ls20, ft09, vc33, cn04, r11l, 3 runs each (seeds 1-3), 60 runs in all
+- {args.max_actions} moves per run for every agent
 
 Files: `summary.md` (all tables), `table_*.tex` (IEEE-ready tables), `figures/`,
 `llm_hypotheses.md` (what each LLM concluded), `per_run.csv` (one row per run).
