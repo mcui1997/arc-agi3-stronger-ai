@@ -1,6 +1,6 @@
 # Results: Stronger AI test on ARC-AGI-3
 
-_Generated 2026-12-11 06:46 UTC_
+_Generated 2026-12-11 20:00 UTC_
 
 ## Setup
 
@@ -48,7 +48,25 @@ _Generated 2026-12-11 06:46 UTC_
 | vc33 | Claude Haiku 5.5 | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 | vc33 | HypothesisAgent | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 
-## Table 3: LLM run integrity
+## Table 3: efficiency against human players
+
+Human baseline = actions per level of the upper-median best first-run human playthrough (ARC-AGI-3 Technical Report), from ARC's scorecards (`scoring/human_baselines.json`). Action efficiency = A_human / A_agent averaged over completed levels (0 if none). ARC score = the benchmark's own environment score: per completed level min(1.15, (h/a)^2), levels weighted by index, capped at the weighted share of levels completed.
+
+| Agent | Runs | Levels completed (total) | Actions to finish level 1 | Action efficiency (mean) | ARC score (mean) |
+|---|---|---|---|---|---|
+| Random | 15 | 0 | never | 0.000 | 0.0000 |
+| Claude Haiku 5.5 | 15 | 0 | never | 0.000 | 0.0000 |
+| HypothesisAgent | 15 | 1 | 57 on r11l (human 22) | 0.026 | 0.0005 |
+
+| Game | Human actions, level 1 | Human actions, all levels | Move cap as a multiple of level 1 | Levels completed by any agent |
+|---|---|---|---|---|
+| cn04 | 29 | 789 (6 levels) | 2.8x | 0 |
+| ft09 | 43 | 208 (6 levels) | 1.9x | 0 |
+| ls20 | 22 | 776 (7 levels) | 3.6x | 0 |
+| r11l | 22 | 233 (6 levels) | 3.6x | 1 |
+| vc33 | 7 | 447 (7 levels) | 11.4x | 0 |
+
+## Table 4: LLM run integrity
 
 A run counts as an LLM-alone result only if at least 80% of its moves were chosen by the LLM (the rest are fallback moves when the API did not answer).
 
@@ -70,7 +88,7 @@ A run counts as an LLM-alone result only if at least 80% of its moves were chose
 | Claude Haiku 5.5 | vc33 | 2 | 100% | 0 | yes |
 | Claude Haiku 5.5 | vc33 | 3 | 100% | 0 | yes |
 
-## Table 4: LLM usage and cost
+## Table 5: LLM usage and cost
 
 Token counts as reported by the API. Cost uses list prices (claude-haiku-5-5: $0.10 in / $0.50 out per million tokens, claude-sonnet-5-5: $2.00 in / $10.00 out per million tokens).
 
@@ -95,7 +113,7 @@ Token counts as reported by the API. Cost uses list prices (claude-haiku-5-5: $0
 
 - Claude Haiku 5.5: 15 runs, $0.65 total, $0.043 per run.
 
-## Table 5: scoring sanity check (synthetic logs)
+## Table 6: scoring sanity check (synthetic logs)
 
 Hand-built play logs with known behavior, scored by the same code. They show the scoring separates behaviors: only steady, varied, efficient progress is rated Stronger. These are synthetic, not ARC runs.
 
@@ -110,7 +128,7 @@ Hand-built play logs with known behavior, scored by the same code. They show the
 
 - `figures/fig_five_axis.png`: Table 1 as a chart
 - `figures/fig_move_effect.png`: Robustness by game
-- `figures/fig_controls.png`: Table 5 as a chart
+- `figures/fig_controls.png`: Table 6 as a chart
 - `figures/fig_games.png`: starting grid of each game; single grids in `figures/games/`
 
 ## Notes for the paper

@@ -6,6 +6,8 @@ check run from the Colab notebook (ls20, cn04 and ft09, 1 run each). 80 moves pe
 run throughout.
 
 - `summary.md`: all tables
+- `efficiency.md`, `table_efficiency.tex`: efficiency against human players (action
+  efficiency and ARC's official score, using ARC's human baselines)
 - `table_agents.tex`, `table_controls.tex`: IEEE-ready tables
 - `figures/`: charts and game grids
 - `llm_hypotheses.md`: what each LLM concluded about the games

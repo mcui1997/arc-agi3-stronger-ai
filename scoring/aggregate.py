@@ -9,6 +9,7 @@ are recorded in the summary.
 
 Writes to OUT_DIR:
     summary.md               all tables, written to be pasted or read directly
+    table_efficiency.tex     IEEE-ready efficiency-against-humans table
     per_run.csv              one row per agent per run (the raw scores)
     table_agents.tex         IEEE-ready booktabs table (mean and SD per axis)
     table_controls.tex       IEEE-ready scoring sanity-check table
@@ -55,6 +56,52 @@ ARC_PALETTE = ["#FFFFFF", "#CCCCCC", "#999999", "#666666", "#333333", "#000000",
                "#FF851B", "#921231", "#4FCC30", "#A356D6"]
 
 
+# ------------------------------------------------------------------ human baselines
+
+def load_baselines():
+    """Human actions per level per game (scoring/human_baselines.json)."""
+    try:
+        return json.load(open(os.path.join(os.path.dirname(__file__), "human_baselines.json")))["games"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        return {}
+
+
+def efficiency(log, baseline):
+    """Efficiency of one run against the human baseline for its game.
+
+    level_actions:  actions spent on each completed level (RESETs included, as ARC counts them)
+    action_eff:     mean over completed levels of A_human / A_agent (0 if no level completed)
+    arc_score:      ARC-AGI-3 environment score (technical report): per completed level
+                    S = min(1.15, (h/a)^2); levels weighted by their index l; capped at the
+                    weighted share of levels completed
+    budget_x:       actions taken / human actions for level 1
+    """
+    if not baseline:
+        return None
+    first = {}
+    for i, e in enumerate(log):
+        for lvl in range(1, (e.get("levels_completed") or 0) + 1):
+            first.setdefault(lvl, i)
+    done = [lvl for lvl in sorted(first) if lvl <= len(baseline)]
+    level_actions, prev = [], 0
+    for lvl in done:
+        level_actions.append(first[lvl] - prev)
+        prev = first[lvl]
+    effs, scores = [], {}
+    for lvl, a in zip(done, level_actions):
+        if a > 0:
+            h = baseline[lvl - 1]
+            effs.append(h / a)
+            scores[lvl] = min(1.15, (h / a) ** 2)
+    wsum = sum(range(1, len(baseline) + 1))
+    arc = min(sum(l * scores.get(l, 0.0) for l in range(1, len(baseline) + 1)) / wsum,
+              sum(done) / wsum)
+    return {"human_l1": baseline[0], "level_actions": level_actions,
+            "actions_to_l1": level_actions[0] if level_actions else None,
+            "action_eff": st.mean(effs) if effs else 0.0, "arc_score": arc,
+            "budget_x": len(log) / baseline[0]}
+
+
 # ------------------------------------------------------------------ loading
 
 def action_types_by_game(raw_dir):
@@ -77,6 +124,7 @@ def action_types_by_game(raw_dir):
 def load_runs(raw_dir):
     runs = []
     types = action_types_by_game(raw_dir)
+    baselines = load_baselines()
     for root, _, files in os.walk(raw_dir):
         for f in sorted(files):
             if not (f.startswith("metrics") and f.endswith(".json")):
@@ -97,6 +145,8 @@ def load_runs(raw_dir):
             score = score_five_axes(log, n_action_types=len(types[game_id.split("-")[0]]) or None)
             win_levels = max([e.get("win_levels", 0) or 0 for e in log] or [0])
             llm = data.get("llm") or {}
+            b = baselines.get(game_id.split("-")[0], {})
+            eff = efficiency(log, b.get("baseline_actions")) if b.get("game_id") == game_id else None
             moves = llm.get("llm_moves", 0) + llm.get("fallback_moves", 0)
             share = llm.get("llm_moves", 0) / moves if moves else None
             runs.append({
@@ -113,6 +163,11 @@ def load_runs(raw_dir):
                 "llm_calls": llm.get("calls", 0),
                 "tokens_in": llm.get("tokens_in", 0), "tokens_out": llm.get("tokens_out", 0),
                 "first_grid": data.get("first_grid"), "last_grid": data.get("last_grid"),
+                "human_l1": eff["human_l1"] if eff else None,
+                "actions_to_l1": eff["actions_to_l1"] if eff else None,
+                "action_eff": eff["action_eff"] if eff else None,
+                "arc_score": eff["arc_score"] if eff else None,
+                "budget_x": eff["budget_x"] if eff else None,
                 "valid": not is_llm or (share is not None and share >= LLM_VALID_SHARE),
                 "log": log, "path": path,
             })
@@ -162,7 +217,8 @@ def agent_table(runs):
 def write_csv(runs, path):
     cols = ["agent", "game", "game_id", "seed", "actions", "levels", "win_levels", "deaths",
             *AXES, "passed", "classification", "llm_share", "llm_invalid_replies",
-            "llm_calls", "tokens_in", "tokens_out", "valid"]
+            "llm_calls", "tokens_in", "tokens_out",
+            "human_l1", "actions_to_l1", "action_eff", "arc_score", "valid"]
     with open(path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -182,6 +238,20 @@ def latex_agent_table(rows, note=""):
         cells = ["n/a" if row[a][0] is None else f"{row[a][0]:.2f}$\\pm${row[a][1]:.2f}" for a in AXES]
         verdict = ", ".join(f"{k} {v}/{row['n']}" for k, v in row["verdicts"].most_common())
         lines.append(f"{row['agent']} & " + " & ".join(cells) + f" & {verdict} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines)
+
+
+def latex_efficiency_table(eff_rows):
+    lines = [r"\begin{table}[t]", r"\centering",
+             r"\caption{Efficiency against human players (mean over runs). Action efficiency is "
+             r"$A_{human}/A_{agent}$ over completed levels (0 if none); ARC score is the "
+             r"ARC-AGI-3 environment score.}",
+             r"\label{tab:efficiency}", r"\setlength{\tabcolsep}{4pt}",
+             r"\begin{tabular}{lcccc}", r"\toprule",
+             r"Agent & Runs & Levels & Action eff. & ARC score \\", r"\midrule"]
+    for r in eff_rows:
+        lines.append(f"{r['agent']} & {r['n']} & {r['levels']} & {r['eff']:.3f} & {r['arc']:.4f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
     return "\n".join(lines)
 
@@ -515,8 +585,45 @@ def main():
                       f"{st.mean(r['R'] for r in rs):.2f} | {v} |")
     md.append("")
 
+    # ---- Table 3: efficiency against human players
+    eff_rows = []
+    base = load_baselines()
+    if any(r["arc_score"] is not None for r in runs):
+        md += ["## Table 3: efficiency against human players", "",
+               "Human baseline = actions per level of the upper-median best first-run human "
+               "playthrough (ARC-AGI-3 Technical Report), from ARC's scorecards "
+               "(`scoring/human_baselines.json`). Action efficiency = A_human / A_agent averaged "
+               "over completed levels (0 if none). ARC score = the benchmark's own environment "
+               "score: per completed level min(1.15, (h/a)^2), levels weighted by index, capped "
+               "at the weighted share of levels completed.", "",
+               "| Agent | Runs | Levels completed (total) | Actions to finish level 1 | "
+               "Action efficiency (mean) | ARC score (mean) |", "|---|---|---|---|---|---|"]
+        for a in agents_present(runs):
+            rs = [r for r in runs if r["agent"] == a and r["valid"] and r["arc_score"] is not None]
+            if not rs:
+                continue
+            reached = [f"{r['actions_to_l1']} on {r['game']} (human {r['human_l1']})"
+                       for r in rs if r["actions_to_l1"] is not None]
+            row = {"agent": a, "n": len(rs), "levels": sum(r["levels"] for r in rs),
+                   "eff": st.mean(r["action_eff"] for r in rs), "arc": st.mean(r["arc_score"] for r in rs)}
+            eff_rows.append(row)
+            md.append(f"| {a} | {row['n']} | {row['levels']} | "
+                      f"{', '.join(reached) or 'never'} | {row['eff']:.3f} | {row['arc']:.4f} |")
+        md += ["", "| Game | Human actions, level 1 | Human actions, all levels | "
+               "Move cap as a multiple of level 1 | Levels completed by any agent |",
+               "|---|---|---|---|---|"]
+        cap = meta.get("max_actions")
+        for g in games:
+            bl = base.get(g, {}).get("baseline_actions")
+            if not bl:
+                continue
+            got = sum(r["levels"] for r in runs if r["game"] == g and r["valid"])
+            mult = f"{int(cap) / bl[0]:.1f}x" if cap and str(cap).isdigit() else "?"
+            md.append(f"| {g} | {bl[0]} | {sum(bl)} ({len(bl)} levels) | {mult} | {got} |")
+        md.append("")
+
     if llm_runs:
-        md += ["## Table 3: LLM run integrity", "",
+        md += ["## Table 4: LLM run integrity", "",
                "A run counts as an LLM-alone result only if at least "
                f"{int(LLM_VALID_SHARE * 100)}% of its moves were chosen by the LLM "
                "(the rest are fallback moves when the API did not answer).", "",
@@ -529,7 +636,7 @@ def main():
 
     if llm_runs:
         costs = [run_cost(r) for r in llm_runs]
-        md += ["## Table 4: LLM usage and cost", "",
+        md += ["## Table 5: LLM usage and cost", "",
                "Token counts as reported by the API. Cost uses list prices "
                f"({', '.join(f'{m}: ${a:.2f} in / ${b:.2f} out per million tokens' for m, (a, b) in PRICES_PER_MTOK.items())}).", "",
                "| Model | Game | Seed | LLM calls | Input tokens | Output tokens | Cost (USD) |", "|---|---|---|---|---|---|---|"]
@@ -547,7 +654,7 @@ def main():
                 md.append(f"- {model}: {len(mc)} runs, ${sum(mc):.2f} total, ${st.mean(mc):.3f} per run.")
         md.append("")
 
-    md += ["## Table 5: scoring sanity check (synthetic logs)", "",
+    md += ["## Table 6: scoring sanity check (synthetic logs)", "",
            "Hand-built play logs with known behavior, scored by the same code. They show the "
            "scoring separates behaviors: only steady, varied, efficient progress is rated "
            "Stronger. These are synthetic, not ARC runs.", "",
@@ -559,7 +666,7 @@ def main():
     md += ["", "## Figures", "",
            "- `figures/fig_five_axis.png`: Table 1 as a chart",
            "- `figures/fig_move_effect.png`: Robustness by game",
-           "- `figures/fig_controls.png`: Table 5 as a chart",
+           "- `figures/fig_controls.png`: Table 6 as a chart",
            "- `figures/fig_games.png`: starting grid of each game; single grids in `figures/games/`", "",
            "## Notes for the paper", "",
            "- Because G is a pass/fail gate, completing 1 of a game's 6 or 7 levels already "
@@ -579,6 +686,8 @@ def main():
                 if one_action else "")
         open(os.path.join(out_dir, "table_agents.tex"), "w").write(latex_agent_table(rows, note))
     open(os.path.join(out_dir, "table_controls.tex"), "w").write(latex_controls_table(ctrl))
+    if eff_rows:
+        open(os.path.join(out_dir, "table_efficiency.tex"), "w").write(latex_efficiency_table(eff_rows))
     open(os.path.join(out_dir, "llm_hypotheses.md"), "w").write(llm_examples(runs))
 
     import matplotlib
