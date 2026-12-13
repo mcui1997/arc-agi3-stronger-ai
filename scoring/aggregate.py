@@ -39,7 +39,7 @@ AXIS_NAMES = {"G": "Generalization", "A_d": "Adaptation", "A_u": "Autonomy",
 LABELS = {"randombaseline": "Random", "llm": "LLM", "hypothesisagent": "Rule-based"}
 # LLM runs are labeled by model, so different LLMs get their own rows
 MODEL_NAMES = {"claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5"}
-ORDER = ["Random", "Claude Haiku 5.5", "Claude Sonnet 5.5", "Rule-based"]
+ORDER = ["Random", "Rule-based", "Claude Haiku 5.5", "Claude Sonnet 5.5"]
 # fixed categorical order, validated for color-vision deficiency and normal-vision separation
 COLORS = {"Random": "#257de0", "Claude Haiku 5.5": "#f47230",
           "Claude Sonnet 5.5": "#6a4ce2", "Rule-based": "#00b894"}
@@ -376,7 +376,7 @@ def _legend(ax, ncol):
               bbox_to_anchor=(0.5, -0.12))
 
 
-def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1)):
+def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1), value_fs=None, show_values=True):
     """values[s][g]; bars with a 2px-style gap; value labels above each bar."""
     import numpy as np
     n = len(series)
@@ -395,10 +395,10 @@ def grouped_bars(ax, groups, series, values, errors, colors, ylim=(0, 1.1)):
             ax.errorbar(pos, vals, yerr=[lo, hi], fmt="none", ecolor="#444444",
                         elinewidth=1, capsize=2, zorder=3)
         for p, v, h in zip(pos, vals, hi):
-            if v == 0:
+            if v == 0 or not show_values:
                 continue                      # zero bars stay unlabeled (noted in the subtitle)
             ax.text(p, v + h + 0.02, f"{v:.2f}", ha="center", va="bottom",
-                    fontsize=7 if n <= 3 else 6, color="#444444")
+                    fontsize=value_fs or (7 if n <= 3 else 6), color="#444444")
     ax.set_xticks(x)
     ax.set_xticklabels(groups)
     ax.set_ylim(*ylim)
@@ -455,15 +455,15 @@ def fig_move_effect(runs, path):
             vals.append(m or 0.0)
             errs.append(s or 0.0)
         values[a], errors[a] = vals, errs
-    fig, ax = plt.subplots(figsize=(max(4.5, 1.8 * len(games) + 1.5), 3.2), dpi=200)
-    grouped_bars(ax, games, series, values, errors, [_color(s, k) for k, s in enumerate(series)])
+    # sized for a full-width figure in a two-column paper: text prints at about 8-9 pt
+    fig, ax = plt.subplots(figsize=(7.2, 2.4), dpi=200)
+    grouped_bars(ax, games, series, values, errors, [_color(s, k) for k, s in enumerate(series)],
+                 show_values=False)
     _style(ax)
-    ax.set_ylabel("moves that changed the grid", fontsize=9, color="#444444")
-    missing = any(not any(r["agent"] == a and r["game"] == g and r["valid"] for r in runs)
-                  for a in series for g in games)
-    _titles(ax, "Robustness by game", "share of moves that changed the grid (mean ± SD)"
-            + ("; an empty slot means that agent was not run on that game" if missing else ""))
-    _legend(ax, len(series) + 1)
+    ax.tick_params(labelsize=9)
+    ax.set_ylabel("Share of moves that\nchanged the grid", fontsize=9, color="#444444")
+    ax.legend(frameon=False, fontsize=9, ncol=len(series) + 1, loc="upper center",
+              bbox_to_anchor=(0.5, -0.1))
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
@@ -508,9 +508,7 @@ def fig_games(grids, out_dir):
     axes = [axes] if len(games) == 1 else list(axes)
     for ax, g in zip(axes, games):
         _draw_grid(ax, grids[g][0])
-        ax.set_title(g, fontsize=9, color="#222222")
-    fig.suptitle("ARC-AGI-3 games used (starting grid, 64×64)", fontsize=10, x=0.01,
-                 ha="left", color="#222222")
+        ax.set_title(g, fontsize=11, color="#222222")
     fig.tight_layout()
     fig.savefig(os.path.join(out_dir, "fig_games.png"), bbox_inches="tight")
     plt.close(fig)
