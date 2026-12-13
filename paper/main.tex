@@ -272,8 +272,8 @@ pass; the last column names where quantum computation could contribute.}
 \toprule
 \textbf{Stage} & \textbf{Passes} & \textbf{Limits progress} & \textbf{Possible quantum contribution} \\
 \midrule
-0. Narrow (Weak) & No unseen level solved & Forming hypotheses about rules and goals & None needed; language models already supply hypotheses \\
-1. Solver (Weak) & $G$, at most one other axis & Turning a hypothesis into an efficient sequence of actions; recovering after failure & Search over action sequences consistent with the hypotheses, a space that grows exponentially with length \cite{grover} \\
+0. Narrow (Weak) & No unseen level solved & Forming correct hypotheses about rules and goals & Not proposed here; a language model forms the hypotheses \\
+1. Solver (Weak) & $G$, at most one other axis & A wrong world model, or a correct one not turned into an efficient sequence of actions & If the model is right and executable: search over action sequences consistent with it \cite{grover} \\
 2. Stronger & $G$ and at least two of $A_d, A_u, T, R$ & Choosing which experiments to run under a fixed budget & Selecting an informative set of experiments as a combinatorial optimization \cite{qaoa} \\
 3. Stronger, all axes & Every applicable axis, including $T$ & Reusing what was learned on one level or incident in the next & Search over a library of candidate world models or rule programs \\
 Strong (general) & All axes on every game, at human efficiency, and on domains beyond the benchmark & Open-ended generality & Not established by any finite test \\
@@ -290,12 +290,14 @@ on a fixed set of games can certify strong AI; the test can only rule it out.
 \textbf{Where Our Agents Sit.} The random agent stays at stage 0 in every run,
 and Haiku and the rule-based agent in all but one. Sonnet reaches at least stage
 1 in 8 of 15 runs and stage 2 in 4; no agent reaches stage 3, because none
-solved a second level. The jump from stage
-0 to 1 is where frontier language models already help. The step from 1 to 2 is
-the one our results expose: Sonnet solved first levels but often failed to
-recover or progress within the budget, a planning problem over long action
-sequences. That search, not hypothesis formation, is the natural place to test
-a quantum component (Section~\ref{sec:conclusion}).
+solved a second level. The step from 1 to 2
+is the one our results expose: Sonnet solved first levels but often failed to
+recover or progress within the budget. Our data cannot say whether this is a
+planning failure or a wrong world model, and the evidence leans toward the
+latter: predictions do not beat a null predictor and self-reported confidence
+does not track learning (Section~\ref{sec:results}). A quantum search over
+action sequences can help only once the world model is correct and executable
+(Section~\ref{sec:conclusion}).
 
 %---------------------------------------------------------------------
 \section{ARC-AGI-3 as the Test}
@@ -722,7 +724,8 @@ Claude Sonnet 5.5 & 16.5 & 147.4 & .88/.94 & 9.5 & 7.9 & 0.12 & 0.91 \\
 \textbf{Robustness by Game.} In ls20, r11l, and vc33 almost every move changes
 the grid for every agent, so $R$ does not separate them (Fig.~\ref{fig:moveeffect}).
 It does in ft09, where clicks change the board only on specific targets: 7\% of
-the random agent's clicks did, 26\% of Haiku's, and 71\% of Sonnet's. In cn04,
+the random agent's clicks did, 6\% of the rule-based agent's, 26\% of Haiku's,
+and 71\% of Sonnet's. In cn04,
 64\% of the random agent's moves changed the grid against 95\% for both
 language models.
 
@@ -737,8 +740,8 @@ SD over 3 runs). The agents differ mainly in ft09 and cn04.}
 \textbf{Analysis.} Four findings stand out. First, the separation comes from the
 models, not the harness: Haiku and Sonnet play through identical prompts and
 code, yet differ in solves (8 vs.\ 1) and Stronger verdicts (4 vs.\ 0). Second,
-a language model alone was expected to be Weak, and Sonnet was not in 4 of 15
-runs. The same rule rates the other three agents Weak in every run, so we read
+we expected a language model alone to be Weak, the premise of comparing it with
+a quantum-assisted agent, and Sonnet was not in 4 of 15 runs. The same rule rates the other three agents Weak in every run, so we read
 this as a property of the model, and it raises the bar for a quantum-assisted
 agent. Third, the adaptation axis depends on when a game over happens. Sonnet
 solved level 1 of r11l in all three runs, faster than a human, yet those runs
@@ -760,7 +763,7 @@ about which model understood the game.
 \label{sec:discussion}
 \textbf{What the Study Validates.} This study validates a test, not an agent.
 The test behaves as a measurement should: synthetic logs receive the intended
-verdicts, the random agent is never rated Stronger, two models run through
+verdicts, the random agent is never rated Stronger, and two models run through
 identical code receive different verdicts that agree with their solve rates.
 
 \textbf{Limitations.} The sample is small: three runs per agent and game. The
@@ -773,7 +776,9 @@ $A_d$ can penalize a game over that comes too late to recover from. Two axes are
 proxies: autonomy measures variety of action rather than self-direction and
 applies in only two games, and robustness measures whether actions had an effect
 rather than performance under corrupted input. In the multi-action games these
-two pass even for the random agent. We tested one prompt and one model family,
+two pass even for the random agent, and transfer was never observed, so in this
+experiment the five-dimension definition was exercised mainly through $G$ and
+$A_d$. We tested one prompt and one model family,
 and language-model outputs are neither reproducible from a seed nor fixed across
 API versions. Finally, the public games may have been seen in training; the two
 random games reduce but do not remove this concern.
@@ -800,14 +805,18 @@ Haiku 5.5, a rule-based agent, and a random agent were Weak in every run.
 
 Choosing which of at most three hypotheses to test with one of at most seven
 action types is a search over about 21 options, which needs no quantum computer.
-Our results point to a harder search: turning a hypothesis into an efficient
-sequence of actions, where the space grows as $|A|^k$ for sequences of length $k$
-and click games offer 4{,}096 targets per move. A quantum module would search
-that space, or a library of candidate world models, for sequences consistent
-with the stated hypotheses, using amplitude amplification \cite{grover}, which
-gives at most a quadratic speedup over unstructured search, or the quantum
-approximate optimization algorithm \cite{qaoa} to select an informative set of
-experiments. The quantum-assisted agent then runs on the same games, seeds, and budget, and is
+A harder search is turning a correct hypothesis into an efficient sequence of
+actions, where the space grows as $|A|^k$ for sequences of length $k$ and click
+games offer 4{,}096 targets per move. A quantum module could search that space,
+or a library of candidate world models, using amplitude amplification
+\cite{grover} or the quantum approximate optimization algorithm \cite{qaoa} to
+select an informative set of experiments. Two obstacles come first. Such a
+search needs an oracle that executes the world model, but our hypotheses are
+English sentences; turning them into executable, reversible programs is itself
+the hard step, which Hypothesis Search performs classically \cite{hypsearch}.
+And scale cuts both ways: five clicks give about $10^{18}$ sequences, so even a
+quadratic speedup leaves about $10^{9}$ oracle calls, while classical planners
+exploit structure that unstructured search does not. The quantum-assisted agent then runs on the same games, seeds, and budget, and is
 credited only if it beats the bar set here: a level completed in 8 of 15 runs,
 Stronger in 4, and an action efficiency of 0.71 against humans. A larger action
 budget would make later levels reachable and transfer observable, and the same
