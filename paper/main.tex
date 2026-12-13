@@ -3,7 +3,7 @@
 %  Group 1 - JHU EN.695.753 Quantum AI (Fall 2026)
 %
 %  Figures (upload next to this file in Overleaf):
-%    fig_games.png, fig_five_axis.png, fig_move_effect.png
+%    fig_games.png, fig_move_effect.png
 %  All numbers come from results/final in the project repository.
 %=====================================================================
 \documentclass[conference]{IEEEtran}
@@ -42,7 +42,9 @@ autonomy, transfer, and robustness, each with a fixed pass threshold and no
 weights. We argue that the interactive benchmark ARC-AGI-3 is an appropriate
 test of these dimensions and build a harness that scores agents on them, on
 action efficiency against humans, and on the testable hypotheses each agent
-states. Over 60 runs of four agents on five games (a random agent, a rule-based
+states. A progression framework places agents in stages from narrow to Stronger
+and identifies where quantum search could contribute, and we map eight
+cyber-defense problems onto the five dimensions. Over 60 runs of four agents on five games (a random agent, a rule-based
 explorer, and two language models playing alone), the test separates the
 agents: Claude Sonnet 5.5 completed a level in 8 of 15 runs and was rated
 Stronger in 4, while Claude Haiku 5.5 and both non-learning agents were rated
@@ -87,8 +89,11 @@ Our contributions are:
 \begin{itemize}
 \item \textbf{A measurable definition} of Stronger AI over five dimensions, each
 tied to an observable behavior and a threshold rather than a weighted score.
+\item \textbf{A progression framework} from narrow to Stronger AI, with a
+definition of Strong, the bottleneck at each stage, and where quantum
+computation could contribute.
 \item \textbf{ARC-AGI-3 as the test}, with its mechanics and scoring mapped onto
-the five dimensions and onto cyber defense.
+the five dimensions and onto eight cyber-defense problems.
 \item \textbf{A harness and metric suite} in which agents state testable
 hypotheses, the harness checks each prediction against what the action did,
 and every move is logged so all metrics can be recomputed.
@@ -195,7 +200,7 @@ Generalization ($G$) & Solves a level of a game it has never seen, with no instr
 Adaptation ($A_d$) & Recovers after a game over by revising behavior & Share of game overs followed by new level progress \\
 Autonomy ($A_u$) & Directs its own exploration rather than repeating one action & Normalized entropy of action types; not applicable when a game offers one action type \\
 Transfer ($T$) & Reuses a rule learned on one level to speed up another & Relative reduction in actions per level, earlier vs later levels \\
-Robustness ($R$) & Keeps acting usefully under hazards and unfamiliar states & Share of actions that changed the game state \\
+Robustness ($R$) & Keeps acting usefully under hazards and unfamiliar states & Share of actions that changed the game state (a proxy; see text) \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -229,20 +234,68 @@ $A_u$ is not applicable there.
 halves of the solved levels and credits the relative reduction. It needs at
 least two solved levels and is zero below that.
 
-\textbf{Robustness.} $R$ is the share of actions that changed the game state.
+\textbf{Robustness.} The assignment defines robustness as holding performance
+under noisy, incomplete, or manipulated input. Our harness does not perturb the
+input, so $R$ is a proxy: the share of actions that changed the game state.
 ARC-AGI-3 games are deterministic and change only in response to an action, so
-an action without effect reflects a wrong belief about the game, not noise.
+an action without effect reflects a wrong belief about the game. The direct
+test, corrupting or hiding part of the frame the agent sees and measuring the
+drop in solve rate, is left to future work.
 
 \textbf{Thresholds and Labels.} The gate is deliberate: a random agent scores
 high on autonomy, and an agent that changes the screen often scores high on
 robustness, so neither should be called Stronger without real progress. The
 same $\tau$, the midpoint of each scale, is used on every axis so no dimension
-is favored; it was fixed before the final runs, checked on synthetic play logs
-(Table~\ref{tab:controls}), and the verdicts in this paper do not change for
-any $\tau$ between 0.01 and 0.97 (Section~\ref{sec:results}). A run that passes
-every applicable axis sits at the top of the Stronger band. We do not call it
-Strong: strong AI means general intelligence, which no test on five games can
-establish.
+is favored; it was fixed before the final runs and checked on synthetic play
+logs (Table~\ref{tab:controls}). In practice $G$ and $A_d$ took only the values
+0 and 1 in our runs, so the verdicts reported here do not depend on $\tau$; this
+reflects how coarse those scales are at this budget, not a validation of the
+threshold. Section~\ref{sec:framework} places the verdicts in a progression
+and defines what a Strong result would require.
+
+%---------------------------------------------------------------------
+\section{A Progression Framework}
+\label{sec:framework}
+The verdict rule \eqref{eq:sai} separates Weak from Stronger. To describe how
+conventional AI could progress toward Stronger AI, we refine it into stages
+defined by which axes pass (Table~\ref{tab:stages}). Each stage names the
+capability that is missing and the computation that limits progress to the
+next, which is where a quantum component could plausibly contribute.
+
+\begin{table*}[t]
+\caption{Progression from narrow to Stronger AI. Stages follow from which axes
+pass; the last column names where quantum computation could contribute.}
+\label{tab:stages}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{2.2cm}p{3.6cm}p{4.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Stage} & \textbf{Passes} & \textbf{Limits progress} & \textbf{Possible quantum contribution} \\
+\midrule
+0. Narrow (Weak) & No unseen level solved & Forming hypotheses about rules and goals & None needed; language models already supply hypotheses \\
+1. Solver (Weak) & $G$, at most one other axis & Turning a hypothesis into an efficient sequence of actions; recovering after failure & Search over action sequences consistent with the hypotheses, a space that grows exponentially with length \cite{grover} \\
+2. Stronger & $G$ and at least two of $A_d, A_u, T, R$ & Choosing which experiments to run under a fixed budget & Selecting an informative set of experiments as a combinatorial optimization \cite{qaoa} \\
+3. Stronger, all axes & Every applicable axis, including $T$ & Reusing what was learned on one level or incident in the next & Search over a library of candidate world models or rule programs \\
+Strong (general) & All axes on every game, at human efficiency, and on domains beyond the benchmark & Open-ended generality & Not established by any finite test \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Defining Strong.} A Strong result would require passing every axis on
+every game, completing every level at or above human action efficiency
+($S_\ell \ge 1$ in \eqref{eq:rhae}), and holding that performance on domains
+outside the benchmark, such as cyber ranges. The last condition is why no test
+on a fixed set of games can certify strong AI; the test can only rule it out.
+
+\textbf{Where Our Agents Sit.} The random agent stays at stage 0 in every run,
+and Haiku and the rule-based agent in all but one. Sonnet reaches at least stage
+1 in 8 of 15 runs and stage 2 in 4; no agent reaches stage 3, because none
+solved a second level. The jump from stage
+0 to 1 is where frontier language models already help. The step from 1 to 2 is
+the one our results expose: Sonnet solved first levels but often failed to
+recover or progress within the budget, a planning problem over long action
+sequences. That search, not hypothesis formation, is the natural place to test
+a quantum component (Section~\ref{sec:conclusion}).
 
 %---------------------------------------------------------------------
 \section{ARC-AGI-3 as the Test}
@@ -303,7 +356,30 @@ containment or alerts the adversary, so action efficiency is the analogue of
 time to detect and respond. A Stronger rating is evidence that an agent can learn
 an unfamiliar system under an action budget. It is not evidence that the agent
 can read logs, understand protocols, or withstand an adversary that adapts to
-it, none of which ARC-AGI-3 contains.
+it, none of which ARC-AGI-3 contains. Table~\ref{tab:cyber} maps eight
+cyber-defense problems onto the dimensions each one stresses most.
+
+\begin{table}[t]
+\caption{Cyber-defense problems where Stronger AI could help, and the
+dimensions each one stresses most.}
+\label{tab:cyber}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{2.3cm}p{4.0cm}p{1.6cm}@{}}
+\toprule
+\textbf{Problem} & \textbf{What is new or changing} & \textbf{Dimensions} \\
+\midrule
+Intrusion and anomaly detection & Attack and traffic patterns absent from training data & $G$, $R$ \\
+Malware detection & New families and drift over time & $G$, $T$, $R$ \\
+Autonomous cyber defense & Responses chosen without an operator & $A_u$, $A_d$ \\
+Threat hunting & Open-ended, hypothesis-driven search & $A_u$, $G$ \\
+Vulnerability discovery & Exploring unfamiliar software & $A_u$, $T$ \\
+Incident response & Attacker's goal inferred as events unfold & $A_d$, $G$ \\
+Cyber-physical defense & Noisy sensors and safety limits & $R$, $A_d$ \\
+Adaptive adversary detection & Adversary changes tactics in response & $A_d$, $R$, $T$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %---------------------------------------------------------------------
 \section{Methodology}
@@ -324,8 +400,34 @@ harness computes the changed cells and checks every prediction: a predicted
 change is confirmed only if the grid changed inside the predicted rectangle, and
 a predicted absence of change only if nothing changed. The verdicts are returned
 to the agent on its next turn. This makes the hypothesis set an object the
-harness can score, and the interface a search module, classical or quantum,
-would consume.
+harness can score. Fig.~\ref{fig:format} shows the exact reply format; it is
+the interface a search module, classical or quantum, would read, and it is the
+handoff to the companion quantum effort.
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\begin{verbatim}
+{"hypotheses": [
+   {"id": "H1",
+    "W": "Each directional action shifts the
+          figure by 3 cells; the top bar
+          counts steps.",
+    "G": "Move the figure so its feet cover
+          the marks at rows 35-43, cols 38-40.",
+    "C": 0.5,
+    "predict": {"changes": true,
+                "where": [8, 14, 31, 31]}},
+   {"id": "H3", "W": "...", "G": "...",
+    "C": 0.25, "predict": {...}}],
+ "test": "H1",
+ "action": "ACTION4", "x": null, "y": null}
+\end{verbatim}
+\caption{Hypothesis format: one reply from Claude Sonnet 5.5 on cn04 (text
+shortened). \texttt{where} is the predicted rectangle [row0, col0, row1, col1];
+\texttt{x}, \texttt{y} are used only for clicks.}
+\label{fig:format}
+\end{figure}
 
 \begin{figure}[t]
 \centering
@@ -348,8 +450,8 @@ would consume.
 \end{tikzpicture}
 \caption{Agent design. All agents share one base that logs every move in the
 same format for scoring, and differ only in \texttt{decide()}. The dashed box
-is the future quantum hypothesis search, which would replace the language
-model's choice of which hypothesis to test.}
+is a future quantum search, which would take the stated hypotheses and search
+over action sequences or candidate world models consistent with them.}
 \label{fig:design}
 \end{figure}
 
@@ -405,13 +507,18 @@ Action efficiency is averaged over completed levels (0 if none). A hypothesis is
 evaluated each time its prediction is checked; it is eliminated when refuted and
 dropped on the next turn, and counted as an incorrect hypothesis pursued if
 still held after refutation. We also report prediction accuracy, the share of
-checked predictions confirmed. An agent's internal uncertainty is not
-observable, so information efficiency counts the distinct game states it reached
-per action, an observable lower bound on what its actions revealed.
+checked predictions confirmed, against a null predictor that always predicts a
+change. We compute information efficiency two ways. The first follows the
+definition directly: uncertainty is the entropy, in bits, of the model's
+normalized confidences over the hypotheses it holds, and we report its net
+reduction per action. Because these confidences are self-reported, we also
+count the distinct game states an agent reached per action, an observable lower
+bound on what its actions revealed that applies to every agent.
 Table~\ref{tab:metricmap} maps each metric to the dimension it evidences.
 
 \begin{table}[t]
-\caption{Metrics and the dimension each one evidences.}
+\caption{Metrics and the dimension each one evidences. Metrics in bold enter
+the axis scores of Table~\ref{tab:axes}; the rest are supporting evidence.}
 \label{tab:metricmap}
 \centering
 \footnotesize
@@ -419,11 +526,11 @@ Table~\ref{tab:metricmap} maps each metric to the dimension it evidences.
 \toprule
 \textbf{Metric} & \textbf{Dimension} \\
 \midrule
-Levels completed; action efficiency; ARC score & Generalization \\
-Recovery after game over; hypotheses eliminated vs.\ kept after refutation & Adaptation \\
-Hypotheses generated; action-type entropy; share of moves chosen by the agent; new states per action & Autonomy \\
-Actions per level, earlier vs.\ later levels & Transfer \\
-Moves that changed the grid; prediction accuracy & Robustness \\
+\textbf{Levels completed}; action efficiency; ARC score & Generalization \\
+\textbf{Recovery after game over}; hypotheses eliminated vs.\ kept after refutation & Adaptation \\
+\textbf{Action-type entropy}; hypotheses generated; share of moves chosen by the agent; new states per action & Autonomy \\
+\textbf{Actions per level, earlier vs.\ later levels} & Transfer \\
+\textbf{Moves that changed the grid}; prediction accuracy & Robustness \\
 Tokens, seconds per move, time to solution & Cost (not scored) \\
 \bottomrule
 \end{tabular}
@@ -512,14 +619,15 @@ Progressing & 1.00 & 1.00 & 0.94 & 0.36 & 0.96 & Stronger \\
 \label{sec:results}
 \textbf{Verdicts.} Claude Sonnet 5.5 is the only agent rated Stronger, in 4 of
 15 runs (all three vc33 runs and one ls20 run), and completed a level in 8 of 15
-(Table~\ref{tab:results}, Fig.~\ref{fig:fiveaxis}). Claude Haiku 5.5 and the
+(Table~\ref{tab:results}). Claude Haiku 5.5 and the
 rule-based agent each completed a level once (on r11l), the random agent never,
 and all three were Weak in every run. Sonnet's solve rate exceeds Haiku's (8/15
 vs.\ 1/15, Fisher's exact test $p = 0.014$) and the random agent's (8/15 vs.\
 0/15, $p = 0.002$). No agent completed a second level, so $T = 0$ everywhere.
-Rescoring all 60 runs at every threshold from 0.01 to 0.97 gives identical
-verdicts: $G$ and $A_d$ are 0 or 1 in every run, and every $A_u$ and $R$ that
-decided a verdict is at least 0.79.
+Of the 10 runs that completed a level, 6 were still rated Weak, so the other
+axes change outcomes; but in the two multi-action games the random agent also
+passes $A_u$ and $R$ (Table~\ref{tab:results}), so there a solve is close to
+sufficient for Stronger, and the click-only games turn on $A_d$.
 
 \begin{table*}[t]
 \centering
@@ -539,15 +647,6 @@ Claude Sonnet 5.5 & 0.53$\pm$0.52 & 0.27$\pm$0.46 & 0.93$\pm$0.06 & 0.00$\pm$0.0
 \end{tabular}
 \end{table*}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.8\textwidth]{fig_five_axis.png}
-\caption{Five-axis scores per agent (mean $\pm$ SD over 15 runs); the dashed
-line is the threshold. Autonomy is high even for the random agent, which is why
-generalization gates the verdict.}
-\label{fig:fiveaxis}
-\end{figure*}
-
 \textbf{Efficiency Against Humans.} Sonnet completed level 1 of r11l in 6, 17,
 and 20 actions (human: 22) and of ft09 in 13 (human: 43), faster than the human
 baseline in all four cases (Table~\ref{tab:efficiency}). On vc33 it needed 40 to
@@ -555,9 +654,10 @@ baseline in all four cases (Table~\ref{tab:efficiency}). On vc33 it needed 40 to
 completion took 30 actions and the rule-based agent's 57, both on r11l. In
 wall-clock time Sonnet needed 22 seconds to 7 minutes per first level (median
 about 2.6 minutes); this is dominated by model latency, so actions to solution
-is the fairer measure. ARC environment scores stay small (at most 0.015)
-because no agent passed the first of six or seven levels and \eqref{eq:env}
-caps the score by the share of levels completed.
+is the fairer measure. ARC environment scores stay small (a mean below 0.015
+per agent, 0.048 for the best single run) because no agent passed the first of
+six or seven levels and \eqref{eq:env} caps the score by the share of levels
+completed.
 
 \begin{table}[t]
 \centering
@@ -581,19 +681,29 @@ Claude Sonnet 5.5 & 15 & 8 & 0.713 & 0.0148 \\
 \textbf{Hypotheses and Information.} With identical prompts the two models
 behave differently (Table~\ref{tab:hypotheses}). Haiku proposed 47 distinct
 hypotheses per run and 68\% of its 178 checked predictions were correct; Sonnet
-proposed 16.5 and 88\% of 147 were correct. Haiku's hypothesis efficiency is
-higher (0.47 vs.\ 0.12 eliminations per action), but this reflects churn among
-wrong hypotheses: it also kept more refuted ones (16.7 vs.\ 7.9 per run) and
-solved less. Sonnet reached the most distinct states per action (0.91, against
-0.77 for Haiku and 0.70 for both non-learning agents). Both models used about
-360{,}000 tokens per run; Sonnet took 6.7 seconds per move and Haiku 4.0.
+proposed 16.5 and 88\% of 147 were correct. Neither beats the null predictor,
+which is right on 87\% of Haiku's moves and 94\% of Sonnet's, because in most
+games almost every move changes the grid. Only in ft09, where most clicks do
+nothing, do the models match or beat it (Sonnet 0.74 vs.\ 0.72, Haiku 0.39 vs.\
+0.26). Model predictions also name a location, which the null predictor does
+not, but accuracy alone does not show understanding. Haiku's hypothesis
+efficiency is higher (0.47 vs.\ 0.12 eliminations per action), but this reflects
+churn among wrong hypotheses: it also kept more refuted ones (16.7 vs.\ 7.9 per
+run) and solved less. Uncertainty measured from the models' own confidences did
+not fall: the entropy of Haiku's hypothesis set dropped by 0.0015 bits per
+action, and Sonnet's rose (from 0.51 to 0.76 bits over a run), so self-reported
+confidence does not track learning. By the observable measure, Sonnet reached
+the most distinct states per action (0.91, against 0.77 for Haiku and 0.70 for
+both non-learning agents). Both models used about 360{,}000 tokens per run;
+Sonnet took 6.7 seconds per move and Haiku 4.0.
 
 \begin{table}[t]
 \centering
 \caption{Hypotheses and information per run (means over 15 runs). Gen.:
 distinct hypotheses; Eval.: predictions checked; Acc.: share confirmed; Elim.:
 refuted and dropped; Kept: refuted but still held; H.\ eff.: eliminations per
-action; New st.: distinct states per action.}
+action; New st.: distinct states per action. Acc.\ shows model / null
+predictor.}
 \label{tab:hypotheses}
 \footnotesize
 \setlength{\tabcolsep}{2.2pt}
@@ -603,8 +713,8 @@ Agent & Gen. & Eval. & Acc. & Elim. & Kept & H.\ eff. & New st. \\
 \midrule
 Random & -- & -- & -- & -- & -- & -- & 0.70 \\
 Rule-based & -- & -- & -- & -- & -- & -- & 0.70 \\
-Claude Haiku 5.5 & 47.0 & 177.9 & 0.68 & 37.9 & 16.7 & 0.47 & 0.77 \\
-Claude Sonnet 5.5 & 16.5 & 147.4 & 0.88 & 9.5 & 7.9 & 0.12 & 0.91 \\
+Claude Haiku 5.5 & 47.0 & 177.9 & .68/.87 & 37.9 & 16.7 & 0.47 & 0.77 \\
+Claude Sonnet 5.5 & 16.5 & 147.4 & .88/.94 & 9.5 & 7.9 & 0.12 & 0.91 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -612,7 +722,9 @@ Claude Sonnet 5.5 & 16.5 & 147.4 & 0.88 & 9.5 & 7.9 & 0.12 & 0.91 \\
 \textbf{Robustness by Game.} In ls20, r11l, and vc33 almost every move changes
 the grid for every agent, so $R$ does not separate them (Fig.~\ref{fig:moveeffect}).
 It does in ft09, where clicks change the board only on specific targets: 7\% of
-the random agent's clicks did, 26\% of Haiku's, and 71\% of Sonnet's.
+the random agent's clicks did, 26\% of Haiku's, and 71\% of Sonnet's. In cn04,
+64\% of the random agent's moves changed the grid against 95\% for both
+language models.
 
 \begin{figure*}[t]
 \centering
@@ -628,17 +740,20 @@ code, yet differ in solves (8 vs.\ 1) and Stronger verdicts (4 vs.\ 0). Second,
 a language model alone was expected to be Weak, and Sonnet was not in 4 of 15
 runs. The same rule rates the other three agents Weak in every run, so we read
 this as a property of the model, and it raises the bar for a quantum-assisted
-agent: it must improve on a frontier model that already reaches the Stronger band
-on some games. Third, the verdict depends on more than solving. Sonnet solved
-level 1 of r11l in all three runs, faster than a human, yet those runs are Weak:
-autonomy does not apply to a click-only game, and each run later hit a game over
-without further progress, so only $R$ passed besides $G$. Its vc33 runs, the
-slowest relative to humans, are Stronger because Sonnet kept making progress,
-recovering from a game over in two of them. Stronger thus measures adaptive
-capability, not efficiency, which is why we report both. Fourth, hypothesis
-efficiency as defined rewards discarding hypotheses, which a model proposing
-many poor ones does often; prediction accuracy and refuted hypotheses kept were
-more informative about which model understood the game.
+agent. Third, the adaptation axis depends on when a game over happens. Sonnet
+solved level 1 of r11l in all three runs, faster than a human, yet those runs
+are Weak because each later hit a game over without further progress, while its
+slow vc33 runs are Stronger because it kept progressing, recovering from a game
+over in two of them. In two r11l runs 33 and 56
+actions remained after the game over, a real failure to recover; in the third
+only 3 did. Counting only game overs before the last level progress would turn
+six runs Stronger, including one rule-based and one Haiku run, so that variant
+would credit an agent with no goal model; we keep the original rule and report
+the variant in the repository. Fourth, the hypothesis metrics need baselines:
+prediction accuracy does not beat a null predictor, and hypothesis efficiency
+rewards discarding hypotheses, which a model proposing many poor ones does
+often. Refuted hypotheses kept and new states per action were more informative
+about which model understood the game.
 
 %---------------------------------------------------------------------
 \section{Discussion and Limitations}
@@ -646,19 +761,21 @@ more informative about which model understood the game.
 \textbf{What the Study Validates.} This study validates a test, not an agent.
 The test behaves as a measurement should: synthetic logs receive the intended
 verdicts, the random agent is never rated Stronger, two models run through
-identical code receive different verdicts that agree with their solve rates,
-and no verdict depends on the choice of threshold.
+identical code receive different verdicts that agree with their solve rates.
 
 \textbf{Limitations.} The sample is small: three runs per agent and game. The
-80-action budget is far below the five-times-per-level budget of official runs,
-so no agent reached a second level and transfer, the dimension most relevant to
-learning across incidents, was never observed. For the same reason $G$ is a
-pass/fail on one level, which is lenient. Two axes are proxies: autonomy measures
-variety of action rather than self-direction and applies in only two games, and
-robustness measures whether actions had an effect, which separates agents only
-where many actions do not. We tested one prompt and one model family, and
-language-model outputs are neither reproducible from a seed nor fixed across API
-versions. Finally, the public games may have been seen in training; the two
+80-action budget was a cost decision for a class project with about \$20 of API
+credit; it is far below the five-times-per-level budget of official runs, so no
+agent reached a second level and transfer, the dimension most relevant to
+learning across incidents, was never observed. For the same reason $G$ and $A_d$
+are effectively binary, $G$ is a pass/fail on one level, which is lenient, and
+$A_d$ can penalize a game over that comes too late to recover from. Two axes are
+proxies: autonomy measures variety of action rather than self-direction and
+applies in only two games, and robustness measures whether actions had an effect
+rather than performance under corrupted input. In the multi-action games these
+two pass even for the random agent. We tested one prompt and one model family,
+and language-model outputs are neither reproducible from a seed nor fixed across
+API versions. Finally, the public games may have been seen in training; the two
 random games reduce but do not remove this concern.
 
 \textbf{The Quantum Caveat.} Our results do not test a quantum mechanism, and the
@@ -681,13 +798,16 @@ checked against every action. Over 60 runs on five games, Claude Sonnet 5.5
 completed a level in 8 of 15 runs and was rated Stronger in 4, while Claude
 Haiku 5.5, a rule-based agent, and a random agent were Weak in every run.
 
-The language model currently chooses which of its hypotheses to test. The
-quantum extension replaces that choice with a search over hypotheses and
-candidate actions, for example by encoding the expected information gain of
-each experiment as a combinatorial objective for the quantum approximate
-optimization algorithm \cite{qaoa}, or by using amplitude amplification
-\cite{grover} to find hypotheses consistent with every observation so far. The
-quantum-assisted agent then runs on the same games, seeds, and budget, and is
+Choosing which of at most three hypotheses to test with one of at most seven
+action types is a search over about 21 options, which needs no quantum computer.
+Our results point to a harder search: turning a hypothesis into an efficient
+sequence of actions, where the space grows as $|A|^k$ for sequences of length $k$
+and click games offer 4{,}096 targets per move. A quantum module would search
+that space, or a library of candidate world models, for sequences consistent
+with the stated hypotheses, using amplitude amplification \cite{grover}, which
+gives at most a quadratic speedup over unstructured search, or the quantum
+approximate optimization algorithm \cite{qaoa} to select an informative set of
+experiments. The quantum-assisted agent then runs on the same games, seeds, and budget, and is
 credited only if it beats the bar set here: a level completed in 8 of 15 runs,
 Stronger in 4, and an action efficiency of 0.71 against humans. A larger action
 budget would make later levels reachable and transfer observable, and the same
