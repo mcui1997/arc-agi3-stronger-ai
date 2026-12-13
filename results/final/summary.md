@@ -1,6 +1,6 @@
 # Results: Stronger AI test on ARC-AGI-3
 
-_Generated 2026-12-11 21:17 UTC_
+_Generated 2026-12-13 18:03 UTC_
 
 ## Setup
 
@@ -19,7 +19,7 @@ _Generated 2026-12-11 21:17 UTC_
 - **Random**: Weak in 15 of 15; levels completed per run 0.00 ± 0.00; runs completing at least one level: 0 of 15.
 - **Claude Haiku 5.5**: Weak in 15 of 15; levels completed per run 0.07 ± 0.26; runs completing at least one level: 1 of 15.
 - **Claude Sonnet 5.5**: Weak in 11 of 15, Stronger in 4 of 15; levels completed per run 0.53 ± 0.52; runs completing at least one level: 8 of 15.
-- **HypothesisAgent**: Weak in 15 of 15; levels completed per run 0.07 ± 0.26; runs completing at least one level: 1 of 15.
+- **Rule-based**: Weak in 15 of 15; levels completed per run 0.07 ± 0.26; runs completing at least one level: 1 of 15.
 
 ## Table 1: five-axis scores (mean ± SD over runs)
 
@@ -28,7 +28,7 @@ _Generated 2026-12-11 21:17 UTC_
 | Random | 15 | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.99 ± 0.01 | 0.00 ± 0.00 | 0.73 ± 0.37 | 0.00 ± 0.00 | Weak 15 |
 | Claude Haiku 5.5 | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 0.93 ± 0.05 | 0.00 ± 0.00 | 0.83 ± 0.29 | 0.07 ± 0.26 | Weak 15 |
 | Claude Sonnet 5.5 | 15 | 0.53 ± 0.52 | 0.27 ± 0.46 | 0.93 ± 0.06 | 0.00 ± 0.00 | 0.91 ± 0.11 | 0.53 ± 0.52 | Weak 11, Stronger 4 |
-| HypothesisAgent | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 1.00 ± 0.00 | 0.00 ± 0.00 | 0.76 ± 0.37 | 0.07 ± 0.26 | Weak 15 |
+| Rule-based | 15 | 0.07 ± 0.26 | 0.00 ± 0.00 | 1.00 ± 0.00 | 0.00 ± 0.00 | 0.76 ± 0.37 | 0.07 ± 0.26 | Weak 15 |
 
 ## Table 2: by game
 
@@ -37,23 +37,23 @@ _Generated 2026-12-11 21:17 UTC_
 | cn04 | Random | 3 | 0.00 | 6 | 0.64 | Weak 3 |
 | cn04 | Claude Haiku 5.5 | 3 | 0.00 | 6 | 0.95 | Weak 3 |
 | cn04 | Claude Sonnet 5.5 | 3 | 0.00 | 6 | 0.95 | Weak 3 |
-| cn04 | HypothesisAgent | 3 | 0.00 | 6 | 0.79 | Weak 3 |
+| cn04 | Rule-based | 3 | 0.00 | 6 | 0.79 | Weak 3 |
 | ft09 | Random | 3 | 0.00 | 6 | 0.07 | Weak 3 |
 | ft09 | Claude Haiku 5.5 | 3 | 0.00 | 6 | 0.26 | Weak 3 |
 | ft09 | Claude Sonnet 5.5 | 3 | 0.33 | 6 | 0.71 | Weak 3 |
-| ft09 | HypothesisAgent | 3 | 0.00 | 6 | 0.06 | Weak 3 |
+| ft09 | Rule-based | 3 | 0.00 | 6 | 0.06 | Weak 3 |
 | ls20 | Random | 3 | 0.00 | 7 | 0.99 | Weak 3 |
 | ls20 | Claude Haiku 5.5 | 3 | 0.00 | 7 | 0.98 | Weak 3 |
 | ls20 | Claude Sonnet 5.5 | 3 | 0.33 | 7 | 0.96 | Weak 2, Stronger 1 |
-| ls20 | HypothesisAgent | 3 | 0.00 | 7 | 0.99 | Weak 3 |
+| ls20 | Rule-based | 3 | 0.00 | 7 | 0.99 | Weak 3 |
 | r11l | Random | 3 | 0.00 | 6 | 0.97 | Weak 3 |
 | r11l | Claude Haiku 5.5 | 3 | 0.33 | 6 | 0.97 | Weak 3 |
 | r11l | Claude Sonnet 5.5 | 3 | 1.00 | 6 | 0.97 | Weak 3 |
-| r11l | HypothesisAgent | 3 | 0.33 | 6 | 0.97 | Weak 3 |
+| r11l | Rule-based | 3 | 0.33 | 6 | 0.97 | Weak 3 |
 | vc33 | Random | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 | vc33 | Claude Haiku 5.5 | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 | vc33 | Claude Sonnet 5.5 | 3 | 1.00 | 7 | 0.98 | Stronger 3 |
-| vc33 | HypothesisAgent | 3 | 0.00 | 7 | 0.97 | Weak 3 |
+| vc33 | Rule-based | 3 | 0.00 | 7 | 0.97 | Weak 3 |
 
 ## Table 3: efficiency against human players
 
@@ -64,7 +64,7 @@ Human baseline = actions per level of the upper-median best first-run human play
 | Random | 15 | 0 | never | 0.000 | 0.0000 |
 | Claude Haiku 5.5 | 15 | 1 | 30 on r11l (human 22) | 0.049 | 0.0017 |
 | Claude Sonnet 5.5 | 15 | 8 | 64 on vc33 (human 7), 56 on vc33 (human 7), 40 on vc33 (human 7), 13 on ft09 (human 43), 24 on ls20 (human 22), 6 on r11l (human 22), 17 on r11l (human 22), 20 on r11l (human 22) | 0.713 | 0.0148 |
-| HypothesisAgent | 15 | 1 | 57 on r11l (human 22) | 0.026 | 0.0005 |
+| Rule-based | 15 | 1 | 57 on r11l (human 22) | 0.026 | 0.0005 |
 
 | Game | Human actions, level 1 | Human actions, all levels | Move cap as a multiple of level 1 | Levels completed by any agent |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ LLM agents keep up to 3 competing hypotheses per move, each predicting whether t
 | Random | 15 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0.70 | 0.1 | n/a |
 | Claude Haiku 5.5 | 15 | 47.0 | 177.9 | 0.68 | 0.61 | 54.5 | 37.9 | 16.7 | 0.467 | 0.77 | 4.0 | 4,476 |
 | Claude Sonnet 5.5 | 15 | 16.5 | 147.4 | 0.88 | 0.54 | 17.4 | 9.5 | 7.9 | 0.118 | 0.91 | 6.7 | 4,460 |
-| HypothesisAgent | 15 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0.70 | 0.1 | n/a |
+| Rule-based | 15 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0.70 | 0.1 | n/a |
 
 n/a: the agent does not state hypotheses, or the run predates per-move logging.
 

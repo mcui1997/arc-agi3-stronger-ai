@@ -36,13 +36,13 @@ from five_axis_scoring import THRESHOLD, score_five_axes
 AXES = ["G", "A_d", "A_u", "T", "R"]
 AXIS_NAMES = {"G": "Generalization", "A_d": "Adaptation", "A_u": "Autonomy",
               "T": "Transfer", "R": "Robustness"}
-LABELS = {"randombaseline": "Random", "llm": "LLM", "hypothesisagent": "HypothesisAgent"}
+LABELS = {"randombaseline": "Random", "llm": "LLM", "hypothesisagent": "Rule-based"}
 # LLM runs are labeled by model, so different LLMs get their own rows
 MODEL_NAMES = {"claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5"}
-ORDER = ["Random", "Claude Haiku 5.5", "Claude Sonnet 5.5", "HypothesisAgent"]
+ORDER = ["Random", "Claude Haiku 5.5", "Claude Sonnet 5.5", "Rule-based"]
 # fixed categorical order, validated for color-vision deficiency and normal-vision separation
 COLORS = {"Random": "#257de0", "Claude Haiku 5.5": "#f47230",
-          "Claude Sonnet 5.5": "#6a4ce2", "HypothesisAgent": "#00b894"}
+          "Claude Sonnet 5.5": "#6a4ce2", "Rule-based": "#00b894"}
 EXTRA_COLORS = ["#f2a600", "#ee7fac", "#008a17", "#ec4647"]
 CONTROL_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 LLM_VALID_SHARE = 0.8   # an LLM run counts only if at least 80% of moves came from the LLM

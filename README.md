@@ -23,7 +23,7 @@ LLM cost $18.94 (Haiku $0.92, Sonnet $18.02).
 | Random | Weak 15 | 0 of 15 |
 | Claude Haiku 5.5 (LLM alone) | Weak 15 | 1 of 15 |
 | Claude Sonnet 5.5 (LLM alone) | Weak 11, Stronger 4 | 8 of 15 |
-| HypothesisAgent (ours) | Weak 15 | 1 of 15 |
+| Rule-based (our HypothesisAgent) | Weak 15 | 1 of 15 |
 
 - **Claude Sonnet 5.5** is the only agent rated Stronger (all 3 vc33 runs, 1 ls20
   run). It completed level 1 of r11l in all 3 runs (6, 17 and 20 actions vs 22
@@ -117,7 +117,7 @@ python ../scoring/run_scoring.py ../metrics_llm.json
 
 ## Status
 
-Done: definition, ARC-AGI-3 harness, Random / LLM alone / HypothesisAgent,
+Done: definition, ARC-AGI-3 harness, Random / LLM alone / rule-based HypothesisAgent,
 five-axis scoring with the progress gate and a synthetic sanity check, the
 experiment workflow, and final results (runs 14-18, `results/final`). Remaining: the paper text and
 the presentation. The quantum hypothesis-search arm is Group 2's; it plugs into
