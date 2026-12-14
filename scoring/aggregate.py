@@ -455,18 +455,24 @@ def fig_move_effect(runs, path):
             vals.append(m or 0.0)
             errs.append(s or 0.0)
         values[a], errors[a] = vals, errs
-    # sized for a full-width figure in a two-column paper: text prints at about 8-9 pt
-    fig, ax = plt.subplots(figsize=(7.2, 2.4), dpi=200)
-    grouped_bars(ax, games, series, values, errors, [_color(s, k) for k, s in enumerate(series)],
-                 show_values=False)
-    _style(ax)
-    ax.tick_params(labelsize=9)
-    ax.set_ylabel("Share of moves that\nchanged the grid", fontsize=9, color="#444444")
-    ax.legend(frameon=False, fontsize=9, ncol=len(series) + 1, loc="upper center",
-              bbox_to_anchor=(0.5, -0.1))
-    fig.tight_layout()
-    fig.savefig(path, bbox_inches="tight")
-    plt.close(fig)
+    # two sizes: full page width (slides) and one paper column; text prints at about 8-9 pt
+    for out, size, ncol in ((path, (7.2, 2.4), len(series) + 1),
+                            (path.replace(".png", "_col.png"), (3.5, 2.5), 3)):
+        fig, ax = plt.subplots(figsize=size, dpi=300)
+        grouped_bars(ax, games, series, values, errors,
+                     [_color(s, k) for k, s in enumerate(series)], show_values=False)
+        _style(ax)
+        ax.tick_params(labelsize=8)
+        ax.set_ylabel("Share of moves that\nchanged the grid", fontsize=8, color="#444444")
+        labels = {"Claude Haiku 5.5": "Haiku 5.5", "Claude Sonnet 5.5": "Sonnet 5.5"}
+        h, l = ax.get_legend_handles_labels()
+        h, l = h[1:] + h[:1], l[1:] + l[:1]        # agents first, threshold last
+        ax.legend(h, [labels.get(x, x) for x in l], frameon=False, fontsize=8, ncol=ncol,
+                  loc="upper center", bbox_to_anchor=(0.5, -0.12), handlelength=1.2,
+                  columnspacing=0.9)
+        fig.tight_layout()
+        fig.savefig(out, bbox_inches="tight")
+        plt.close(fig)
 
 
 def run_cost(r):
@@ -504,14 +510,16 @@ def fig_games(grids, out_dir):
         return
     os.makedirs(os.path.join(out_dir, "games"), exist_ok=True)
     games = sorted(grids)
-    fig, axes = plt.subplots(1, len(games), figsize=(1.7 * len(games), 2.0), dpi=200)
-    axes = [axes] if len(games) == 1 else list(axes)
-    for ax, g in zip(axes, games):
-        _draw_grid(ax, grids[g][0])
-        ax.set_title(g, fontsize=11, color="#222222")
-    fig.tight_layout()
-    fig.savefig(os.path.join(out_dir, "fig_games.png"), bbox_inches="tight")
-    plt.close(fig)
+    for name, size, fs in (("fig_games.png", (1.7 * len(games), 2.0), 11),
+                           ("fig_games_col.png", (3.5, 0.95), 8)):
+        fig, axes = plt.subplots(1, len(games), figsize=size, dpi=300)
+        axes = [axes] if len(games) == 1 else list(axes)
+        for ax, g in zip(axes, games):
+            _draw_grid(ax, grids[g][0])
+            ax.set_title(g, fontsize=fs, color="#222222", pad=2)
+        fig.tight_layout(pad=0.2, w_pad=0.3)
+        fig.savefig(os.path.join(out_dir, name), bbox_inches="tight")
+        plt.close(fig)
     for g in games:
         first, last, r = grids[g]
         for tag, grid in (("start", first), ("end", last)):
