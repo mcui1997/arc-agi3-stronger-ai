@@ -63,8 +63,8 @@ anything they were trained on \cite{chollet, arcprize2024}. In cybersecurity
 this is the central risk. Deployed detectors degrade as attacks change
 \cite{sommerpaxson, pendlebury}, and an adversary's purpose is to create
 conditions the defender has not seen. This project asks whether quantum
-computing can help produce a ``Stronger'' class of AI that is measurably more
-capable than today's narrow systems on such adaptive tasks.
+computing can help produce a measurably ``Stronger'' class of AI for such
+adaptive tasks.
 
 There is no agreed, measurable definition of that intermediate capability,
 more adaptive than a narrow classifier but far short of general intelligence. This paper
@@ -75,9 +75,8 @@ a quantum advantage can be claimed or refuted on it; the bottom-up half, a
 quantum hypothesis search that plugs into the same harness, is separate work.
 Our contributions are:
 \begin{itemize}
-\item a definition of Stronger AI over five dimensions, each tied to an
-observable behavior and a threshold, with a progression framework and a
-definition of Strong;
+\item a definition of Stronger AI over five observable dimensions, with a
+progression framework and a definition of Strong;
 \item ARC-AGI-3 as the test, mapped onto the five dimensions and onto eight
 cyber-defense problems;
 \item a harness in which agents state testable hypotheses that are checked
@@ -346,34 +345,32 @@ the stated hypotheses.}
 \textbf{Hypotheses.} On every move the model states at most three hypotheses,
 $\mathcal{H}_t = \{H_1,\dots,H_k\}$ with $H_i = (W_i, G_i, P_i, C_i)$: a world
 model, a goal, a prediction for the chosen action, and a confidence in $[0,1]$
-(Fig.~\ref{fig:format}). A prediction states whether the grid will change and,
+(Table~\ref{tab:example}). A prediction states whether the grid will change and,
 if possible, the rectangle where it will; the agent names the hypothesis its
 action tests. After the move the harness checks every prediction against the
 cells that changed and returns the verdicts on the next turn. If the reply is
 unreadable, a random fallback move is played and recorded. This format is the
 interface a classical or quantum search module would read.
 
-\begin{figure}[t]
+\begin{table}[t]
+\caption{Two hypotheses stated by Claude Sonnet 5.5 on cn04, quoted from the
+logs. Colors are named by the hex digit shown to the model.}
+\label{tab:example}
 \centering
-\scriptsize
-\begin{verbatim}
-{"hypotheses": [
-   {"id": "H1",
-    "W": "Each directional action shifts the
-          figure by 3 cells.",
-    "G": "Cover the marks at rows 35-43,
-          cols 38-40.",
-    "C": 0.5,
-    "predict": {"changes": true,
-                "where": [8, 14, 31, 31]}},
-   {"id": "H3", ...}],
- "test": "H1", "action": "ACTION4"}
-\end{verbatim}
-\vspace{-1mm}
-\caption{One reply from Claude Sonnet 5.5 on cn04 (shortened); \texttt{where}
-is the predicted rectangle [row0, col0, row1, col1].}
-\label{fig:format}
-\end{figure}
+\footnotesize
+\begin{tabular}{@{}L{1.4cm}L{3.2cm}L{3.2cm}@{}}
+\toprule
+ & Run 1 & Run 3 \\
+\midrule
+World model ($W$) & ``Arrow actions move the 0-figure by 3 cells per press. The e cells are its legs, and the 8 cells are targets to cover.'' & ``The e-shape blocks movement, so moving right into it will change nothing except possibly the counter bar.'' \\
+Goal ($G$) & ``Move the figure so it covers the 8 cells.'' & ``Reach the goal by routing around the e-shape.'' \\
+Confidence & 0.4 & 0.3 \\
+Prediction & Change in rows 20--50, columns 35--58 & No change \\
+Action taken & \texttt{ACTION3} & \texttt{ACTION4} \\
+Outcome & Confirmed; hypothesis kept & Refuted (the grid changed); dropped next turn \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \textbf{Metrics.} We report solve rate, actions and time to solution,
 hypotheses generated and evaluated (predictions checked), incorrect hypotheses
